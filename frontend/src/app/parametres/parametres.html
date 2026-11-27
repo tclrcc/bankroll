@@ -1,0 +1,61 @@
+<header class="entete">
+  @if (!premierLancement()) {
+    <a routerLink="/" class="retour" aria-label="Retour à l'accueil">←</a>
+  }
+  <h1>Paramètres</h1>
+</header>
+
+<main class="contenu">
+  @if (premierLancement() && !chargement()) {
+    <p class="bandeau info">Bienvenue ! Renseignez votre capital et votre unité pour commencer.</p>
+  }
+
+  @if (chargement()) {
+    <p>Chargement…</p>
+  } @else {
+    <form class="carte formulaire" [formGroup]="form" (ngSubmit)="enregistrer()" novalidate>
+      <label class="champ">
+        <span>Capital initial (€)</span>
+        <input formControlName="capitalInitial" inputmode="decimal" autocomplete="off" placeholder="200" />
+        @if (form.controls.capitalInitial.touched && form.controls.capitalInitial.invalid) {
+          <small class="erreur">Montant requis (0 ou plus).</small>
+        }
+      </label>
+
+      <label class="champ">
+        <span>Date de début</span>
+        <input formControlName="dateDebut" type="date" />
+      </label>
+
+      <fieldset class="champ">
+        <legend>Unité de mise</legend>
+        <div class="segments" role="radiogroup">
+          <label class="segment" [class.actif]="form.controls.modeUnite.value === 'FIXE'">
+            <input type="radio" formControlName="modeUnite" value="FIXE" />
+            Montant fixe
+          </label>
+          <label class="segment" [class.actif]="form.controls.modeUnite.value === 'POURCENTAGE'">
+            <input type="radio" formControlName="modeUnite" value="POURCENTAGE" />
+            % de la bankroll
+          </label>
+        </div>
+      </fieldset>
+
+      <label class="champ">
+        <span>Valeur de l'unité ({{ suffixeUnite }})</span>
+        <input formControlName="valeurUnite" inputmode="decimal" autocomplete="off" placeholder="5" />
+        @if (form.controls.valeurUnite.touched && form.controls.valeurUnite.invalid) {
+          <small class="erreur">Valeur positive requise.</small>
+        }
+      </label>
+
+      @if (erreur(); as message) {
+        <p class="bandeau danger" role="alert">{{ message }}</p>
+      }
+
+      <button type="submit" class="bouton" [disabled]="form.invalid || enCours()">
+        {{ enCours() ? 'Enregistrement…' : 'Enregistrer' }}
+      </button>
+    </form>
+  }
+</main>

@@ -1,0 +1,26 @@
+<header class="entete">
+  @if (etape() === 1) {
+    <a routerLink="/" class="retour" aria-label="Retour à l'accueil">←</a>
+  } @else {
+    <button type="button" class="retour" aria-label="Retour à la sélection" (click)="versEtape1()">←</button>
+  }
+  <h1>Nouveau ticket <small class="etape">{{ etape() }}/2</small></h1>
+</header>
+
+<main class="contenu avec-barre">
+  @if (chargement()) {
+    <p>Chargement…</p>
+  } @else if (erreurChargement()) {
+    <p class="bandeau danger" role="alert">Impossible de charger les données. Vérifiez la connexion puis rouvrez l'écran.</p>
+  } @else if (etape() === 1) {
+    <app-etape-propositions
+      [groupes]="groupes()"
+      [journeeCourante]="journeeCourante()"
+      [dernierImport]="dernier()"
+      (synchronise)="apresSynchro()"
+      (continuer)="versEtape2()"
+    />
+  } @else {
+    <app-etape-mise [unite]="unite()" [categories]="categoriesActives()" (modifier)="versEtape1()" />
+  }
+</main>

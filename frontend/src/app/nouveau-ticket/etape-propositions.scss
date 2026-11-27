@@ -1,0 +1,169 @@
+.synchro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.synchro-texte {
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: 0.92rem;
+
+  &.echec {
+    color: var(--negatif);
+  }
+}
+
+.puces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.bascule {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  color: var(--texte-doux);
+
+  input {
+    width: 1.4rem;
+    height: 1.4rem;
+    accent-color: var(--accent);
+  }
+}
+
+.match {
+  margin-bottom: 0.75rem;
+  padding: 0.75rem 0.75rem 0.25rem;
+}
+
+.match-nom {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.match-meta {
+  margin: 0.1rem 0 0.4rem;
+  color: var(--texte-doux);
+  font-size: 0.88rem;
+}
+
+.jour {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.8rem;
+}
+
+.prop {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  margin: 0 -0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-top: 1px solid var(--bordure);
+  cursor: pointer;
+
+  input {
+    width: 1.6rem;
+    height: 1.6rem;
+    accent-color: var(--accent);
+  }
+
+  &.cochee {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  &.retiree {
+    opacity: 0.55;
+
+    .prop-choix {
+      text-decoration: line-through;
+    }
+  }
+}
+
+.prop-corps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.prop-choix {
+  font-weight: 700;
+}
+
+.prop-marche {
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+.prop-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.prop-cote {
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-principal {
+  background: color-mix(in srgb, var(--accent) 35%, var(--surface-2));
+}
+
+.resultat-GAGNE {
+  background: var(--positif);
+  color: var(--fond);
+}
+
+.resultat-PERDU {
+  background: var(--negatif);
+  color: var(--fond);
+}
+
+.vide {
+  color: var(--texte-doux);
+}
+
+.perso {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.perso-ouvrir {
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+
+  .bouton {
+    flex: 1;
+  }
+}
+
+.barre-resume {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+
+  span {
+    color: var(--texte-doux);
+    font-variant-numeric: tabular-nums;
+  }
+}

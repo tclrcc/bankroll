@@ -1,0 +1,121 @@
+<section class="synchro">
+  <p class="synchro-texte" [class.echec]="synchroEchec()" aria-live="polite">{{ libelleSynchro() }}</p>
+  <button type="button" class="bouton bouton-secondaire" (click)="synchroniser()" [disabled]="synchroEnCours()">
+    {{ synchroEnCours() ? 'Synchronisation…' : 'Synchroniser' }}
+  </button>
+</section>
+
+@if (messageSynchro(); as m) {
+  <p class="bandeau" [class]="m.niveau" role="status">{{ m.texte }}</p>
+}
+
+@if (sports().length > 1) {
+  <div class="puces" role="group" aria-label="Filtrer par sport">
+    <button type="button" class="puce" [class.actif]="sportFiltre() === null" (click)="sportFiltre.set(null)">Tous</button>
+    @for (s of sports(); track s) {
+      <button type="button" class="puce" [class.actif]="sportFiltre() === s" (click)="sportFiltre.set(s)">{{ s }}</button>
+    }
+  </div>
+}
+
+@if (nbRetirees() > 0) {
+  <label class="bascule">
+    <input type="checkbox" [checked]="afficherRetirees()" (change)="afficherRetirees.set(!afficherRetirees())" />
+    <span>Afficher les retirées ({{ nbRetirees() }})</span>
+  </label>
+}
+
+@for (g of groupesVisibles(); track g.date + g.sport + g.competition + g.match) {
+  <section class="carte match">
+    <h2 class="match-nom">{{ g.match }}</h2>
+    <p class="match-meta">
+      {{ g.sport }}@if (g.competition) { · {{ g.competition }}}
+      @if (jour(g.date); as j) { <span class="jour">{{ j }}</span> }
+    </p>
+    @for (p of g.propositions; track p.id) {
+      <label class="prop" [class.cochee]="brouillon.estChoisie(cle(p.id))" [class.retiree]="retiree(p.statutProposition)">
+        <input type="checkbox" [checked]="brouillon.estChoisie(cle(p.id))" (change)="brouillon.basculerProposition(g, p)" />
+        <span class="prop-corps">
+          <span class="prop-choix">{{ p.choix }}</span>
+          <span class="prop-marche">{{ p.marche }}</span>
+          <span class="prop-badges">
+            @if (p.statutProposition) { <span class="badge" [class.badge-principal]="p.statutProposition === 'Principal'">{{ p.statutProposition }}</span> }
+            @if (p.niveauPari) { <span class="badge">{{ p.niveauPari }}</span> }
+            @if (symboleResultat(p.resultat); as r) { <span class="badge resultat-{{ p.resultat }}" title="Résultat au journal">{{ r }}</span> }
+          </span>
+        </span>
+        <span class="prop-cote">{{ p.cote | cote }}</span>
+      </label>
+    }
+  </section>
+} @empty {
+  <p class="vide">Aucune proposition pour cette journée. Synchronisez le journal ou ajoutez une sélection perso.</p>
+}
+
+@if (selectionsPerso().length > 0) {
+  <section class="carte match">
+    <h2 class="match-nom">Sélections perso</h2>
+    @for (s of selectionsPerso(); track s.cle) {
+      <label class="prop cochee">
+        <input type="checkbox" checked (change)="brouillon.retirer(s.cle)" />
+        <span class="prop-corps">
+          <span class="prop-choix">{{ s.choix }}</span>
+          <span class="prop-marche">{{ s.match }} · {{ s.marche }}</span>
+        </span>
+        <span class="prop-cote">{{ s.cote | cote }}</span>
+      </label>
+    }
+  </section>
+}
+
+@if (persoOuvert()) {
+  <form class="carte perso" [formGroup]="formPerso" (ngSubmit)="ajouterPerso()" novalidate>
+    <h2 class="match-nom">Sélection perso</h2>
+    <label class="champ">
+      <span>Match</span>
+      <input formControlName="match" list="matchs-du-jour" autocomplete="off" placeholder="Équipe A - Équipe B" />
+      <datalist id="matchs-du-jour">
+        @for (m of matchs(); track m.match) {
+          <option [value]="m.match"></option>
+        }
+      </datalist>
+    </label>
+    <label class="champ">
+      <span>Sport</span>
+      <select formControlName="sport">
+        <option value="">—</option>
+        @for (s of sportsPerso(); track s) {
+          <option [value]="s">{{ s }}</option>
+        }
+      </select>
+    </label>
+    <label class="champ">
+      <span>Marché</span>
+      <input formControlName="marche" autocomplete="off" placeholder="Plus de 2,5 buts" />
+    </label>
+    <label class="champ">
+      <span>Choix</span>
+      <input formControlName="choix" autocomplete="off" placeholder="Oui" />
+    </label>
+    <label class="champ">
+      <span>Cote</span>
+      <input formControlName="cote" inputmode="decimal" autocomplete="off" placeholder="1,85" />
+    </label>
+    <div class="actions">
+      <button type="button" class="bouton bouton-secondaire" (click)="persoOuvert.set(false)">Annuler</button>
+      <button type="submit" class="bouton" [disabled]="formPerso.invalid">Ajouter</button>
+    </div>
+  </form>
+} @else {
+  <button type="button" class="bouton bouton-secondaire perso-ouvrir" (click)="persoOuvert.set(true)">+ Sélection perso</button>
+}
+
+<footer class="barre-bas">
+  <div class="barre-resume">
+    <strong>{{ brouillon.selections().length }} sélection{{ brouillon.selections().length > 1 ? 's' : '' }}</strong>
+    @if (brouillon.coteProduit(); as c) {
+      <span>Cote {{ c | cote }}</span>
+    }
+  </div>
+  <button type="button" class="bouton" [disabled]="brouillon.selections().length === 0" (click)="continuer.emit()">Continuer</button>
+</footer>

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth-guard';
+import { configureGuard } from './core/configuration';
 
 export const routes: Routes = [
   {
@@ -9,11 +10,29 @@ export const routes: Routes = [
     loadComponent: () => import('./connexion/connexion').then((m) => m.Connexion),
   },
   {
+    path: 'parametres',
+    title: 'Paramètres · Bankroll',
+    canActivate: [authGuard],
+    loadComponent: () => import('./parametres/parametres').then((m) => m.Parametres),
+  },
+  {
     path: '',
     pathMatch: 'full',
     title: 'Bankroll',
-    canActivate: [authGuard],
+    canActivate: [authGuard, configureGuard],
     loadComponent: () => import('./accueil/accueil').then((m) => m.Accueil),
+  },
+  {
+    path: 'nouveau-ticket',
+    title: 'Nouveau ticket · Bankroll',
+    canActivate: [authGuard, configureGuard],
+    loadComponent: () => import('./nouveau-ticket/nouveau-ticket').then((m) => m.NouveauTicket),
+  },
+  {
+    path: 'a-regler',
+    title: 'À régler · Bankroll',
+    canActivate: [authGuard, configureGuard],
+    loadComponent: () => import('./a-regler/a-regler').then((m) => m.ARegler),
   },
   { path: '**', redirectTo: '' },
 ];

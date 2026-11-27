@@ -1,19 +1,71 @@
 <header class="entete">
   <h1>Bankroll</h1>
-  <button type="button" class="bouton bouton-secondaire" (click)="seDeconnecter()">Déconnexion</button>
+  <div class="entete-actions">
+    <a routerLink="/parametres" class="bouton bouton-secondaire bouton-icone" aria-label="Paramètres">⚙</a>
+    <button type="button" class="bouton bouton-secondaire" (click)="seDeconnecter()">Déconnexion</button>
+  </div>
 </header>
 
-<main class="contenu">
-  <p>Bonjour {{ utilisateur() }}.</p>
+<main class="contenu avec-fab">
+  @if (resume.isLoading() && !donnees()) {
+    <p>Chargement…</p>
+  } @else if (resume.error()) {
+    <p class="bandeau danger" role="alert">Impossible de charger le résumé. <button type="button" class="lien" (click)="resume.reload()">Réessayer</button></p>
+  }
 
-  <section class="carte etat" aria-live="polite">
-    <span>État de l'API</span>
-    <strong class="badge" [class.ok]="etatApi() === 'UP'" [class.ko]="etatApi() === 'indisponible'">
-      @switch (etatApi()) {
-        @case ('UP') { UP }
-        @case ('chargement') { … }
-        @default { indisponible }
+  @if (donnees(); as d) {
+    @for (a of d.alertes; track a.depassement.type) {
+      <p class="bandeau danger" role="alert">
+        {{ libelleAlerte(a) }} Jusqu'au {{ jour(a.jusquau) }}
+      </p>
+    }
+
+    <a routerLink="/a-regler" class="carte raccourci" [class.vide]="d.aRegler === 0">
+      <span>À régler ({{ d.aRegler }})</span>
+      <span aria-hidden="true">›</span>
+    </a>
+
+    <section class="carte principal">
+      <span class="etiquette">Bankroll</span>
+      <strong class="valeur grand">{{ d.bankrollCourante | euros }}</strong>
+    </section>
+
+    <section class="grille" aria-label="Détail">
+      <div class="carte">
+        <span class="etiquette">Disponible</span>
+        <strong class="valeur">{{ d.disponible | euros }}</strong>
+      </div>
+      <div class="carte">
+        <span class="etiquette">Engagé</span>
+        <strong class="valeur">{{ d.misesEngagees | euros }}</strong>
+      </div>
+      <div class="carte">
+        <span class="etiquette">Freebet</span>
+        <strong class="valeur">{{ d.soldeFreebet | euros }}</strong>
+      </div>
+      <div class="carte">
+        <span class="etiquette">Unité du mois</span>
+        <strong class="valeur">{{ d.uniteDuMois | euros }}</strong>
+      </div>
+    </section>
+
+    <section class="carte bilans" aria-label="Bilan">
+      @for (b of bilans(); track b.libelle) {
+        <div class="bilan">
+          <span class="etiquette">{{ b.libelle }}</span>
+          <strong class="valeur" [class]="gain(b.bilan.gainNet)">{{ b.bilan.gainNet | euros: true }}</strong>
+          <small>{{ b.bilan.nbTicketsRegles }} ticket{{ b.bilan.nbTicketsRegles > 1 ? 's' : '' }}</small>
+        </div>
       }
-    </strong>
-  </section>
+      <p class="note-bilan">freebets inclus</p>
+    </section>
+
+    @if (d.depassementsDuMois > 0) {
+      <p class="bandeau avertissement">
+        {{ d.depassementsDuMois }} dépassement{{ d.depassementsDuMois > 1 ? 's' : '' }} de limite ce mois-ci.
+      </p>
+    }
+  }
 </main>
+
+<a routerLink="/nouveau-ticket" class="fab">+ Ticket</a>

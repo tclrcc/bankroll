@@ -1,0 +1,49 @@
+import { norm } from '../testing/fixtures';
+import { classeGain, formatCote, formatDateHeure, formatEuros, formatJour, lireDecimal, versSaisie } from './format';
+
+describe('format français', () => {
+  it('formate les montants à la française', () => {
+    expect(norm(formatEuros(1234.5))).toBe('1 234,50 €');
+    expect(norm(formatEuros(0))).toBe('0,00 €');
+  });
+
+  it('affiche toujours le signe d’un gain (zéro sans signe)', () => {
+    expect(norm(formatEuros(8.5, true))).toBe('+8,50 €');
+    expect(norm(formatEuros(-5, true))).toMatch(/^[-−]5,00 €$/);
+    expect(norm(formatEuros(0, true))).toBe('0,00 €');
+  });
+
+  it('formate les cotes avec une virgule et 2 décimales', () => {
+    expect(formatCote(1.85)).toBe('1,85');
+    expect(formatCote(2)).toBe('2,00');
+    expect(formatCote(4.62)).toBe('4,62');
+  });
+
+  it('colore : vert positif, rouge négatif', () => {
+    expect(classeGain(1)).toBe('positif');
+    expect(classeGain(-1)).toBe('negatif');
+    expect(classeGain(0)).toBe('');
+  });
+
+  it('lit les saisies françaises et anglaises', () => {
+    expect(lireDecimal('1,85')).toBe(1.85);
+    expect(lireDecimal('1.85')).toBe(1.85);
+    expect(lireDecimal(' 1 234,5 ')).toBe(1234.5);
+    expect(lireDecimal('12')).toBe(12);
+    expect(lireDecimal('')).toBeNull();
+    expect(lireDecimal('abc')).toBeNull();
+    expect(lireDecimal('-3')).toBeNull();
+    expect(lireDecimal('1,2,3')).toBeNull();
+  });
+
+  it('formate les dates à la française, fuseau Europe/Paris', () => {
+    expect(formatJour('2026-11-29')).toBe('29 nov.');
+    expect(norm(formatDateHeure('2026-11-27T17:30:00Z'))).toContain('27 nov.');
+    expect(norm(formatDateHeure('2026-11-27T17:30:00Z'))).toContain('18:30');
+  });
+
+  it('remet un nombre en saisie à la française', () => {
+    expect(versSaisie(4.62)).toBe('4,62');
+    expect(versSaisie(5)).toBe('5');
+  });
+});

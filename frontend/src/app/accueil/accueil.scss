@@ -1,41 +1,89 @@
-.entete {
+.entete-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--bordure);
+  gap: 0.5rem;
+}
 
-  h1 {
-    margin: 0;
-    font-size: 1.4rem;
+.bouton-icone {
+  min-width: 2.75rem;
+  padding: 0.4rem 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 1.2rem;
+}
+
+.principal {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0.75rem;
+}
+
+.etiquette {
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+.valeur {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+
+  &.grand {
+    font-size: 2.2rem;
   }
 }
 
-.contenu {
-  padding: 1rem;
-  max-width: 40rem;
-  margin: 0 auto;
+.grille {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+
+  .carte {
+    display: flex;
+    flex-direction: column;
+  }
 }
 
-.etat {
+.bilans {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.bilan {
+  display: flex;
+  flex-direction: column;
+
+  .valeur {
+    font-size: 1.1rem;
+  }
+
+  small {
+    color: var(--texte-doux);
+  }
+}
+
+.note-bilan {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.raccourci {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
+  min-height: 3.5rem;
+  margin-bottom: 0.75rem;
+  color: var(--texte);
+  font-weight: 700;
+  text-decoration: none;
 
-.badge {
-  padding: 0.2rem 0.7rem;
-  border-radius: 999px;
-  background: var(--surface-2);
-
-  &.ok {
-    color: var(--fond);
-    background: var(--positif);
-  }
-
-  &.ko {
-    color: var(--fond);
-    background: var(--negatif);
+  &.vide {
+    color: var(--texte-doux);
+    font-weight: 400;
   }
 }

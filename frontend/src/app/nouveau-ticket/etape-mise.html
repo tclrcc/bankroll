@@ -1,0 +1,115 @@
+<form class="mise" [formGroup]="form" (ngSubmit)="enregistrer()" novalidate>
+  <section class="carte recap">
+    <div class="recap-tete">
+      <strong>{{ brouillon.selections().length }} sélection{{ brouillon.selections().length > 1 ? 's' : '' }}</strong>
+      <button type="button" class="lien" (click)="modifier.emit()">← Modifier</button>
+    </div>
+    @for (s of brouillon.selections(); track s.cle) {
+      <p class="recap-ligne">
+        <span><b>{{ s.choix }}</b> <small>{{ s.match }} · {{ s.marche }}</small></span>
+        <span class="recap-cote">{{ s.cote | cote }}</span>
+      </p>
+    }
+  </section>
+
+  <section class="carte">
+    <label class="champ">
+      <span>Cote finale <small>(telle qu'affichée par Betclic)</small></span>
+      <input formControlName="coteFinale" inputmode="decimal" autocomplete="off" class="gros" />
+    </label>
+    @if (brouillon.selections().length > 1) {
+      <p class="aide">
+        Produit des cotes : {{ coteProduit() | cote }}
+        @if (coteModifiee()) {
+          · <button type="button" class="lien" (click)="recalculerCote()">Recalculer</button>
+        }
+      </p>
+    }
+    @if (form.controls.coteFinale.touched && form.controls.coteFinale.invalid) {
+      <small class="erreur">Cote d'au moins 1,01.</small>
+    }
+  </section>
+
+  <section class="carte">
+    <label class="champ">
+      <span>Mise (€)</span>
+      <input formControlName="mise" inputmode="decimal" autocomplete="off" class="gros" />
+    </label>
+    <div class="puces" role="group" aria-label="Raccourcis de mise">
+      @for (r of raccourcis(); track r.libelle) {
+        <button type="button" class="puce" [class.actif]="miseActive() === r.libelle" (click)="choisirMise(r.montant)">
+          {{ r.libelle }}
+          @if (r.libelle.endsWith('u')) { <small>{{ r.montant | euros }}</small> }
+        </button>
+      }
+    </div>
+    @if (gainPossible(); as g) {
+      <p class="aide">Gain net possible : <span class="positif">{{ g | euros: true }}</span>@if (form.controls.freebet.value) { (freebet) }</p>
+    }
+    @if (alerteCinqUnites(); as seuil) {
+      <p class="bandeau avertissement" role="status">Mise supérieure à 5 unités (plus de {{ seuil }}).</p>
+    }
+  </section>
+
+  <section class="carte">
+    <label class="champ">
+      <span>Catégorie</span>
+      <select formControlName="categorieId">
+        @for (c of categories(); track c.id) {
+          <option [ngValue]="c.id">{{ c.libelle }}</option>
+        }
+      </select>
+    </label>
+    <div class="cases">
+      <label class="case"><input type="checkbox" formControlName="freebet" /> <span>Freebet</span></label>
+      <label class="case"><input type="checkbox" formControlName="boost" /> <span>Boost</span></label>
+    </div>
+  </section>
+
+  <section class="carte">
+    <div class="champ">
+      <span>Ressenti</span>
+      <div class="puces" role="group" aria-label="Ressenti">
+        @for (r of ressentis; track r.valeur) {
+          <button type="button" class="puce" [class.actif]="form.controls.ressenti.value === r.valeur" (click)="choisirRessenti(r.valeur)">
+            {{ r.libelle }}
+          </button>
+        }
+      </div>
+    </div>
+    <label class="champ">
+      <span>Note</span>
+      <textarea formControlName="note" rows="2" maxlength="1000"></textarea>
+    </label>
+  </section>
+
+  @if (depassements().length > 0) {
+    <section #blocDepassement class="bandeau danger bloc-depassement" role="alert">
+      @for (d of depassements(); track d.type) {
+        <p>{{ libelleDepassement(d) }}</p>
+      }
+      <label class="case">
+        <input type="checkbox" formControlName="depassementAccepte" (change)="defilerVersMotif()" />
+        <span>Je dépasse volontairement ma limite</span>
+      </label>
+      @if (form.controls.depassementAccepte.value) {
+        <label class="champ">
+          <span>Motif (obligatoire)</span>
+          <textarea formControlName="motifDepassement" rows="2" maxlength="500"></textarea>
+        </label>
+      }
+    </section>
+  }
+
+  @if (erreur(); as message) {
+    <p class="bandeau danger" role="alert">{{ message }}</p>
+  }
+
+  <footer class="barre-bas">
+    <div class="barre-resume">
+      <strong>{{ mise() | euros }}</strong>
+      <span>Cote {{ cote() | cote }}</span>
+    </div>
+    <button type="submit" class="bouton" [disabled]="!peutEnregistrer()">{{ enCours() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+  </footer>
+</form>

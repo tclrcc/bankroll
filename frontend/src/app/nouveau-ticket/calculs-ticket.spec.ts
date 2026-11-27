@@ -1,0 +1,153 @@
+import { propositionsDuJour, proposition, groupe, rapportImport } from '../testing/fixtures';
+import {
+  SelectionChoisie,
+  coteProduit,
+  construireCreation,
+  estRetiree,
+  filtrerGroupes,
+  libelleJour,
+  libelleSynchro,
+  matchsConnus,
+  nombreRetirees,
+  raccourcisMise,
+  sportsDisponibles,
+} from './calculs-ticket';
+
+function choisie(surcharge: Partial<SelectionChoisie>): SelectionChoisie {
+  return {
+    cle: 'p-1',
+    propositionId: 1,
+    sport: 'Football',
+    competition: 'Ligue 1',
+    match: 'PSG - OM',
+    marche: 'Résultat',
+    choix: 'PSG',
+    cote: 1.54,
+    statutProposition: 'Principal',
+    niveauPari: '✅',
+    ...surcharge,
+  };
+}
+
+describe('calculs du formulaire Nouveau ticket', () => {
+  describe('propositions retirées', () => {
+    it('reconnaît « Retiré » sans tenir compte de la casse ni des accents', () => {
+      expect(estRetiree('Retiré')).toBe(true);
+      expect(estRetiree(' retire ')).toBe(true);
+      expect(estRetiree('RETIRÉ')).toBe(true);
+      expect(estRetiree('Principal')).toBe(false);
+      expect(estRetiree(null)).toBe(false);
+    });
+
+    it('masque les retirées par défaut et les montre à la demande', () => {
+      const groupes = propositionsDuJour();
+      const cache = filtrerGroupes(groupes, { sport: null, afficherRetirees: false, cochees: new Set() });
+      expect(cache.flatMap((g) => g.propositions.map((p) => p.id))).toEqual([1, 2, 3, 4]);
+
+      const montre = filtrerGroupes(groupes, { sport: null, afficherRetirees: true, cochees: new Set() });
+      expect(montre.flatMap((g) => g.propositions.map((p) => p.id))).toEqual([1, 2, 9, 3, 4]);
+      expect(nombreRetirees(groupes)).toBe(1);
+    });
+
+    it('garde visible une retirée déjà cochée', () => {
+      const visibles = filtrerGroupes(propositionsDuJour(), { sport: null, afficherRetirees: false, cochees: new Set([9]) });
+      expect(visibles[0].propositions.map((p) => p.id)).toContain(9);
+    });
+
+    it('fait disparaître un match dont toutes les propositions sont retirées', () => {
+      const groupes = [groupe('A - B', [proposition(1, { statutProposition: 'Retiré' })])];
+      expect(filtrerGroupes(groupes, { sport: null, afficherRetirees: false, cochees: new Set() })).toEqual([]);
+    });
+  });
+
+  it('filtre par sport sans tenir compte de la casse', () => {
+    const tennis = filtrerGroupes(propositionsDuJour(), { sport: 'tennis', afficherRetirees: false, cochees: new Set() });
+    expect(tennis.map((g) => g.match)).toEqual(['Gojo - Humbert']);
+    expect(sportsDisponibles(propositionsDuJour())).toEqual(['Football', 'Tennis']);
+  });
+
+  it('liste les matchs du jour sans doublon pour l’autocomplétion', () => {
+    const groupes = [...propositionsDuJour(), groupe('psg - om', [proposition(20)])];
+    expect(matchsConnus(groupes).map((g) => g.match)).toEqual(['PSG - OM', 'Lyon - Nice', 'Gojo - Humbert']);
+  });
+
+  describe('cote pré-remplie', () => {
+    it('est le produit des cotes des sélections choisies (SPEC §5.4)', () => {
+      const selections = [choisie({ cote: 1.54 }), choisie({ cle: 'p-2', cote: 1.5 }), choisie({ cle: 'p-3', cote: 2 })];
+      expect(coteProduit(selections)).toBe(4.62);
+    });
+
+    it('est nulle sans sélection', () => {
+      expect(coteProduit([])).toBeNull();
+    });
+  });
+
+  describe('raccourcis de mise', () => {
+    it('donne 1 u, 2 u, 5 € et 10 €', () => {
+      expect(raccourcisMise(5)).toEqual([
+        { libelle: '1 u', montant: 5 },
+        { libelle: '2 u', montant: 10 },
+        { libelle: '5 €', montant: 5 },
+        { libelle: '10 €', montant: 10 },
+      ]);
+    });
+
+    it('suit l’unité du mois (arrondie à 0,50 €)', () => {
+      expect(raccourcisMise(5.5).map((r) => r.montant)).toEqual([5.5, 11, 5, 10]);
+    });
+  });
+
+  describe('libellés', () => {
+    it('situe un match par rapport à la journée de jeu courante', () => {
+      expect(libelleJour('2026-11-27', '2026-11-27')).toBe('');
+      expect(libelleJour('2026-11-26', '2026-11-27')).toBe('Hier');
+      expect(libelleJour('2026-11-28', '2026-11-27')).toBe('Demain');
+      expect(libelleJour('2026-11-28', null)).toBe('');
+    });
+
+    it('dit depuis combien de temps le journal est synchronisé', () => {
+      const maintenant = Date.parse('2026-11-27T20:00:00Z');
+      const il = (minutes: number) => new Date(maintenant - minutes * 60_000).toISOString();
+      expect(libelleSynchro(null, maintenant)).toBe('Journal jamais synchronisé');
+      expect(libelleSynchro(rapportImport({ date: il(0) }), maintenant)).toBe("Journal synchronisé à l'instant");
+      expect(libelleSynchro(rapportImport({ date: il(4) }), maintenant)).toBe('Journal synchronisé il y a 4 min');
+      expect(libelleSynchro(rapportImport({ date: il(125) }), maintenant)).toBe('Journal synchronisé il y a 2 h');
+      expect(libelleSynchro(rapportImport({ date: il(3000) }), maintenant)).toBe('Journal synchronisé il y a 2 j');
+      expect(libelleSynchro(rapportImport({ date: il(10), succes: false }), maintenant)).toBe(
+        'Dernière synchronisation en échec il y a 10 min',
+      );
+    });
+  });
+
+  describe('corps de la création', () => {
+    const valeurs = {
+      categorieId: 2,
+      mise: 5,
+      freebet: false,
+      coteFinale: 4.62,
+      boost: false,
+      ressenti: null,
+      note: '  ',
+      depassementAccepte: false,
+      motifDepassement: 'ignoré',
+    };
+
+    it('envoie l’id seul pour une proposition et les champs complets pour une sélection perso', () => {
+      const requete = construireCreation(valeurs, [
+        choisie({}),
+        choisie({ cle: 'perso-1', propositionId: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, sport: null, competition: null }),
+      ]);
+      expect(requete.selections).toEqual([
+        { propositionId: 1 },
+        { sport: null, competition: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2 },
+      ]);
+    });
+
+    it('n’envoie un motif que si le dépassement est accepté, et une note vide devient null', () => {
+      expect(construireCreation(valeurs, [choisie({})])).toMatchObject({ note: null, motifDepassement: null });
+      expect(
+        construireCreation({ ...valeurs, depassementAccepte: true, motifDepassement: ' Match clé ' }, [choisie({})]),
+      ).toMatchObject({ depassementAccepte: true, motifDepassement: 'Match clé' });
+    });
+  });
+});

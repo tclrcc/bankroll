@@ -1,0 +1,75 @@
+.mise {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.recap-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.recap-ligne {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.4rem 0 0;
+
+  small {
+    display: block;
+    color: var(--texte-doux);
+  }
+}
+
+.recap-cote {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.gros {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.puces {
+  margin-top: 0.6rem;
+}
+
+.puce small {
+  display: block;
+  font-weight: 400;
+  color: var(--texte-doux);
+}
+
+.aide {
+  margin: 0.5rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.92rem;
+}
+
+.cases {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.bloc-depassement p {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.barre-resume {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+
+  span {
+    color: var(--texte-doux);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.bloc-depassement {
+  scroll-margin-bottom: 6.5rem;
+}
