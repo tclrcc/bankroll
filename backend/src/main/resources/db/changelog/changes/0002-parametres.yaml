@@ -1,0 +1,22 @@
+# SPEC §4.1 — une seule ligne (id = 1). Aucune ligne insérée : l'appli démarre « non configurée ».
+databaseChangeLog:
+  - changeSet:
+      id: 0002-parametres
+      author: bankroll
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE parametres (
+                  id                   smallint      PRIMARY KEY CONSTRAINT ck_parametres_ligne_unique CHECK (id = 1),
+                  capital_initial      numeric(12,2) NOT NULL CONSTRAINT ck_parametres_capital CHECK (capital_initial >= 0),
+                  date_debut           date          NOT NULL,
+                  mode_unite           varchar(20)   NOT NULL CONSTRAINT ck_parametres_mode_unite CHECK (mode_unite IN ('FIXE', 'POURCENTAGE')),
+                  valeur_unite         numeric(12,2) NOT NULL CONSTRAINT ck_parametres_valeur_unite CHECK (valeur_unite > 0),
+                  budget_depot_mensuel numeric(12,2) CONSTRAINT ck_parametres_budget CHECK (budget_depot_mensuel > 0),
+                  plafond_soiree       numeric(12,2) CONSTRAINT ck_parametres_plafond CHECK (plafond_soiree > 0),
+                  stop_loss_mensuel    numeric(12,2) CONSTRAINT ck_parametres_stop_loss_mensuel CHECK (stop_loss_mensuel > 0),
+                  stop_loss_hebdo      numeric(12,2) CONSTRAINT ck_parametres_stop_loss_hebdo CHECK (stop_loss_hebdo > 0)
+              );
+      rollback:
+        - sql:
+            sql: DROP TABLE parametres;
