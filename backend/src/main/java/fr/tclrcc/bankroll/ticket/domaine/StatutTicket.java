@@ -18,4 +18,9 @@ public enum StatutTicket {
     public boolean estManuel() {
         return this == CASH_OUT || this == ANNULE;
     }
+
+    /** Seuls GAGNE et REMBOURSE ont un montant crédité par Betclic à saisir (SPEC §5.1). */
+    public boolean accepteGainCredite() {
+        return this == GAGNE || this == REMBOURSE;
+    }
 }

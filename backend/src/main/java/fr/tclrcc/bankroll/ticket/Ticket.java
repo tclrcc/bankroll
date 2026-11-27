@@ -125,6 +125,9 @@ public class Ticket {
             throw new IllegalStateException("Un ticket a au moins une sélection");
         }
         statut = StatutDerive.deriver(statut, selections.stream().map(Selection::getResultat).toList());
+        if (!statut.accepteGainCredite()) {
+            gainCredite = null;
+        }
         gainNet = CalculGainNet.calculer(reglement()).orElse(null);
         origine = CalculOrigine.calculer(selections.stream().map(Selection::estLiee).toList());
         nbSelections = selections.size();
@@ -134,6 +137,16 @@ public class Ticket {
     public void poserCashOut(BigDecimal montant) {
         this.montantCashOut = Montants.euros(montant);
         this.statut = StatutTicket.CASH_OUT;
+        recalculer();
+    }
+
+    /**
+     * Annule un CASH_OUT ou ANNULE posé par erreur : le montant de cash out est effacé et le statut est recalculé
+     * depuis les sélections.
+     */
+    public void revenirAuStatutDerive() {
+        this.montantCashOut = null;
+        this.statut = StatutDerive.depuisSelections(selections.stream().map(Selection::getResultat).toList());
         recalculer();
     }
 

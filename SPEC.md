@@ -65,8 +65,8 @@ Non-objectifs V1 : prédiction, calcul de value/edge/Kelly, conseils de mise aut
 - `mise` (€ > 0), `freebet` (bool)
 - `coteFinale` (≥ 1,01), `boost` (bool, informatif)
 - `statut` : `EN_COURS` | `GAGNE` | `PERDU` | `REMBOURSE` | `CASH_OUT` | `ANNULE`
-- `montantCashOut` (€, requis si `CASH_OUT`)
-- `gainCredite` (€, nullable) : **montant réellement crédité par Betclic** ; s'il est renseigné, il prime sur le calcul
+- `montantCashOut` (€, requis si `CASH_OUT`) ; un `CASH_OUT` ou `ANNULE` posé par erreur peut être annulé : `montantCashOut` est effacé et le statut recalculé depuis les sélections (§5.2)
+- `gainCredite` (€, nullable) : **montant réellement crédité par Betclic** ; s'il est renseigné, il prime sur le calcul, mais **uniquement pour `GAGNE` et `REMBOURSE`**. Pour `PERDU`, `CASH_OUT`, `ANNULE` (et `EN_COURS`) il est ignoré, et il est remis à `null` dès que le statut dérivé n'est plus `GAGNE` ni `REMBOURSE`
 - `gainNet` (calculé, persisté à chaque changement de statut)
 - `depassementLimite` (bool) + `motifDepassement` (texte) — cf. §6
 - `note` (texte libre), `ressenti` : `SUIVI_ANALYSE` | `CONTRE_ANALYSE` | `SANS_AVIS` (nullable)
@@ -124,7 +124,7 @@ Champs techniques : `cleStable`, `ligneSource` (informatif), `vueAuDernierImport
 | `REMBOURSE` / `ANNULE` | `0` | `0` |
 | `EN_COURS` | non compté | non compté |
 
-Si `gainCredite` est renseigné : `gainNet = gainCredite − mise` (mise réelle) ou `gainCredite` (freebet). `gainCredite` = montant total crédité par Betclic (mise incluse pour une mise réelle).
+Si `gainCredite` est renseigné **et que le statut est `GAGNE` ou `REMBOURSE`** : `gainNet = gainCredite − mise` (mise réelle) ou `gainCredite` (freebet). `gainCredite` = montant total crédité par Betclic (mise incluse pour une mise réelle). Pour `PERDU`, `CASH_OUT` et `ANNULE` il est ignoré (gain net = règle du tableau) et effacé : saisir un `gainCredite` puis passer une sélection à `PERDU` donne −mise et `gainCredite = null`.
 
 ### 5.2 Statut dérivé des sélections
 Recalculé à chaque mise à jour de sélection, **sauf** si le statut a été posé manuellement à `CASH_OUT` ou `ANNULE` :

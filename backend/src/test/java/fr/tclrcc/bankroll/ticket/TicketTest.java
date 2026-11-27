@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import fr.tclrcc.bankroll.proposition.Proposition;
@@ -33,6 +34,38 @@ class TicketTest {
         ticket.getSelections().forEach(s -> s.modifierResultatManuellement(ResultatSelection.GAGNE));
         ticket.recalculer();
         assertThat(ticket.getStatut()).isEqualTo(StatutTicket.GAGNE);
+        assertThat(ticket.getGainNet()).isEqualTo(new BigDecimal("13.10"));
+    }
+
+    @Test
+    @DisplayName("gainCredite saisi puis sélection passée PERDU → −mise et gainCredite effacé")
+    void gainCrediteEffaceQuandLeTicketDevientPerdu() {
+        Ticket ticket = combine();
+        ticket.getSelections().forEach(s -> s.modifierResultatManuellement(ResultatSelection.GAGNE));
+        ticket.recalculer();
+        ticket.setGainCredite(new BigDecimal("47.30"));
+        ticket.recalculer();
+        assertThat(ticket.getGainNet()).isEqualTo(new BigDecimal("42.30"));
+
+        ticket.getSelections().getFirst().modifierResultatManuellement(ResultatSelection.PERDU);
+        ticket.recalculer();
+
+        assertThat(ticket.getStatut()).isEqualTo(StatutTicket.PERDU);
+        assertThat(ticket.getGainNet()).isEqualTo(new BigDecimal("-5.00"));
+        assertThat(ticket.getGainCredite()).isNull();
+    }
+
+    @Test
+    void retourAuStatutDeriveApresCashOutPoseParErreur() {
+        Ticket ticket = combine();
+        ticket.getSelections().forEach(s -> s.modifierResultatManuellement(ResultatSelection.GAGNE));
+        ticket.poserCashOut(new BigDecimal("6.00"));
+        assertThat(ticket.getStatut()).isEqualTo(StatutTicket.CASH_OUT);
+
+        ticket.revenirAuStatutDerive();
+
+        assertThat(ticket.getStatut()).isEqualTo(StatutTicket.GAGNE);
+        assertThat(ticket.getMontantCashOut()).isNull();
         assertThat(ticket.getGainNet()).isEqualTo(new BigDecimal("13.10"));
     }
 

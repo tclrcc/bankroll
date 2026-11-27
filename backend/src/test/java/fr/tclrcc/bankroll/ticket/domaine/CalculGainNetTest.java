@@ -74,6 +74,16 @@ class CalculGainNetTest {
     }
 
     @Test
+    void gainCrediteIgnorePourPerduCashOutEtAnnule() {
+        assertThat(CalculGainNet.calculer(reglement(StatutTicket.PERDU, "10", false, "2.00", null, "20")))
+                .contains(new BigDecimal("-10.00"));
+        assertThat(CalculGainNet.calculer(reglement(StatutTicket.CASH_OUT, "10", false, "2.00", "15", "47.30")))
+                .contains(new BigDecimal("5.00"));
+        assertThat(CalculGainNet.calculer(reglement(StatutTicket.ANNULE, "10", false, "2.00", null, "20")))
+                .contains(new BigDecimal("0.00"));
+    }
+
+    @Test
     void annuleEtRembourseValentZero() {
         assertThat(CalculGainNet.calculer(reglement(StatutTicket.ANNULE, "10", false, "2.00", null, null)))
                 .contains(new BigDecimal("0.00"));

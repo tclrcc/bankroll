@@ -19,8 +19,9 @@ public final class CalculGainNet {
             return Optional.empty();
         }
         BigDecimal mise = ticket.mise();
-        if (ticket.gainCredite() != null) {
-            // Le montant réellement crédité par Betclic prime sur le calcul.
+        if (ticket.gainCredite() != null && ticket.statut().accepteGainCredite()) {
+            // Le montant réellement crédité par Betclic prime sur le calcul (GAGNE ou REMBOURSE seulement :
+            // pour PERDU, CASH_OUT et ANNULE il est ignoré).
             BigDecimal credite = ticket.gainCredite();
             return Optional.of(Montants.euros(ticket.freebet() ? credite : credite.subtract(mise)));
         }
