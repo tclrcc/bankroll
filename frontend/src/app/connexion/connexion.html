@@ -1,0 +1,28 @@
+<main class="page">
+  <h1 class="titre">Bankroll</h1>
+
+  <form class="carte" [formGroup]="form" (ngSubmit)="seConnecter()" novalidate>
+    <label class="champ">
+      <span>Identifiant</span>
+      <input formControlName="identifiant" autocomplete="username" autocapitalize="none" spellcheck="false" />
+    </label>
+
+    <label class="champ">
+      <span>Mot de passe</span>
+      <input formControlName="motDePasse" type="password" autocomplete="current-password" />
+    </label>
+
+    <label class="case">
+      <input formControlName="resterConnecte" type="checkbox" />
+      <span>Rester connecté 30 jours</span>
+    </label>
+
+    @if (erreur(); as message) {
+      <p class="erreur" role="alert">{{ message }}</p>
+    }
+
+    <button type="submit" class="bouton" [disabled]="form.invalid || enCours()">
+      {{ enCours() ? 'Connexion…' : 'Se connecter' }}
+    </button>
+  </form>
+</main>

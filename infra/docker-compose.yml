@@ -1,0 +1,55 @@
+# Lancement : docker compose -f infra/docker-compose.yml up -d --build   (variables dans infra/.env)
+name: bankroll
+
+services:
+  bankroll-db:
+    image: postgres:17
+    container_name: bankroll-db
+    environment:
+      POSTGRES_DB: bankroll
+      POSTGRES_USER: bankroll
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans infra/.env}
+      TZ: Europe/Paris
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=20", "-c", "timezone=Europe/Paris"]
+    volumes:
+      - bankroll-db-data:/var/lib/postgresql/data
+    # Aucun port publié : la base n'est joignable que par bankroll-app.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bankroll -d bankroll"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 256m
+    restart: unless-stopped
+
+  bankroll-app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: bankroll-app:latest
+    container_name: bankroll-app
+    depends_on:
+      bankroll-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8095:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://bankroll-db:5432/bankroll
+      SPRING_DATASOURCE_USERNAME: bankroll
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans infra/.env}
+      APP_USER: ${APP_USER:?APP_USER manquant dans infra/.env}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?APP_PASSWORD_HASH manquant dans infra/.env}
+      APP_REMEMBER_ME_KEY: ${APP_REMEMBER_ME_KEY:?APP_REMEMBER_ME_KEY manquant dans infra/.env}
+      APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
+      TZ: Europe/Paris
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/bankroll/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    mem_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  bankroll-db-data:

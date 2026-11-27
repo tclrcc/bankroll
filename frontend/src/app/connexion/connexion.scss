@@ -1,0 +1,48 @@
+.page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 1.5rem 1rem;
+  max-width: 26rem;
+  margin: 0 auto;
+}
+
+.titre {
+  margin: 0;
+  text-align: center;
+  font-size: 2rem;
+}
+
+.carte {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.champ {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.case {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+
+  input {
+    width: 1.4rem;
+    height: 1.4rem;
+    accent-color: var(--accent);
+  }
+}
+
+.erreur {
+  margin: 0;
+  color: var(--negatif);
+  font-weight: 600;
+}

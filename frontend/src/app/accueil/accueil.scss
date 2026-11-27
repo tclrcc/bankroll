@@ -1,0 +1,41 @@
+.entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--bordure);
+
+  h1 {
+    margin: 0;
+    font-size: 1.4rem;
+  }
+}
+
+.contenu {
+  padding: 1rem;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.etat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.badge {
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+
+  &.ok {
+    color: var(--fond);
+    background: var(--positif);
+  }
+
+  &.ko {
+    color: var(--fond);
+    background: var(--negatif);
+  }
+}

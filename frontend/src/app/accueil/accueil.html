@@ -1,0 +1,19 @@
+<header class="entete">
+  <h1>Bankroll</h1>
+  <button type="button" class="bouton bouton-secondaire" (click)="seDeconnecter()">Déconnexion</button>
+</header>
+
+<main class="contenu">
+  <p>Bonjour {{ utilisateur() }}.</p>
+
+  <section class="carte etat" aria-live="polite">
+    <span>État de l'API</span>
+    <strong class="badge" [class.ok]="etatApi() === 'UP'" [class.ko]="etatApi() === 'indisponible'">
+      @switch (etatApi()) {
+        @case ('UP') { UP }
+        @case ('chargement') { … }
+        @default { indisponible }
+      }
+    </strong>
+  </section>
+</main>

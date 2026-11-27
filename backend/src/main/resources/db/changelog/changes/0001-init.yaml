@@ -1,0 +1,9 @@
+# Lot 1 : aucune table métier. Ce changeset pose seulement un repère de version.
+# Les tables (Parametres, Mouvement, Ticket, Selection, Proposition...) arrivent au lot 2.
+databaseChangeLog:
+  - changeSet:
+      id: 0001-init
+      author: bankroll
+      changes:
+        - tagDatabase:
+            tag: v0

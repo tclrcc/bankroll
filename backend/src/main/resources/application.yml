@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: bankroll
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Europe/Paris
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+  jackson:
+    time-zone: Europe/Paris
+
+server:
+  port: 8080
+  servlet:
+    context-path: /bankroll
+    session:
+      timeout: 2h
+      cookie:
+        http-only: true
+        secure: ${app.security.cookie-secure}
+        same-site: lax
+  forward-headers-strategy: framework
+  mime-mappings:
+    webmanifest: application/manifest+json
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      base-path: /api
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: false
+
+app:
+  security:
+    user: ${APP_USER:}
+    password-hash: ${APP_PASSWORD_HASH:}
+    remember-me-key: ${APP_REMEMBER_ME_KEY:}
+    cookie-secure: ${APP_COOKIE_SECURE:true}
+    remember-me-validity: 30d
+    login-max-failures: 5
+    login-failure-window: 15m
+
+logging:
+  level:
+    org.springframework.security.web.authentication: INFO

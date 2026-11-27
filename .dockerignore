@@ -1,0 +1,25 @@
+# Secrets et données : jamais dans le contexte de build
+secrets/
+**/secrets/
+.env
+**/.env
+infra/.env
+backups/
+**/*.dump
+**/*.sql.gz
+**/google-sa*.json
+**/*.json.key
+
+# Inutile au build
+.git/
+.gitignore
+**/node_modules/
+**/target/
+**/dist/
+frontend/.angular/
+**/.idea/
+**/.vscode/
+**/*.log
+infra/
+*.md
+backend/src/main/resources/static/

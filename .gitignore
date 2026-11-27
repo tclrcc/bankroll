@@ -8,3 +8,9 @@ dist/
 .angular/
 .idea/
 *.log
+backups/
+*.dump
+*.sql.gz
+.vscode/
+# Build Angular copié dans le jar (uniquement pendant le build Docker)
+backend/src/main/resources/static/
