@@ -1,0 +1,10 @@
+secrets/
+.env
+*.json.key
+google-sa*.json
+target/
+node_modules/
+dist/
+.angular/
+.idea/
+*.log
