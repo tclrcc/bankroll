@@ -50,7 +50,8 @@ services:
       JOURNAL_SYNC_FIN: ${JOURNAL_SYNC_FIN:-01:00}
       TZ: Europe/Paris
     secrets:
-      - google-sa
+      - source: google-sa
+        target: google-sa.json
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/bankroll/api/health || exit 1"]
       interval: 30s
