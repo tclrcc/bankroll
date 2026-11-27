@@ -12,7 +12,8 @@ import org.springframework.context.annotation.Import;
         "app.security.user=" + AbstractIntegrationTest.USER,
         "app.security.password-hash=$2y$10$ZVvqS.PhXP/Wet1.LFMDNePw7r.cpI.QQSzRGkRcNWCj3QzbL3PUK",
         "app.security.remember-me-key=cle-de-test-remember-me-au-moins-32-caracteres",
-        "app.security.cookie-secure=true"
+        "app.security.cookie-secure=true",
+        "app.journal.sync.enabled=false"
 })
 @Import(TestcontainersConfig.class)
 public abstract class AbstractIntegrationTest {

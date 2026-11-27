@@ -29,6 +29,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(ServiceExterneException.class)
+    ProblemDetail serviceExterne(ServiceExterneException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, ex.getMessage());
+        problem.setType(URI.create("service-externe"));
+        problem.setTitle("Service externe indisponible");
+        return problem;
+    }
+
     @ExceptionHandler(RessourceIntrouvableException.class)
     ProblemDetail introuvable(RessourceIntrouvableException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());

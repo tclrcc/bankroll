@@ -90,6 +90,30 @@ public class Proposition {
         this.importeLe = Objects.requireNonNull(importeLe);
     }
 
+    /** Vrai si la ligne du journal diffère de la copie (le numéro de ligne, informatif, ne compte pas). */
+    public boolean contenuDiffere(PropositionLue lue) {
+        return !date.equals(lue.date())
+                || !Objects.equals(sport, lue.sport())
+                || !Objects.equals(competition, lue.competition())
+                || !match.equals(lue.match())
+                || !Objects.equals(marche, lue.marche())
+                || !Objects.equals(choix, lue.choix())
+                || (cote == null ? lue.cote() != null : lue.cote() == null || cote.compareTo(lue.cote()) != 0)
+                || resultat != lue.resultat()
+                || !Objects.equals(commentaire, lue.commentaire())
+                || !Objects.equals(surface, lue.surface())
+                || !Objects.equals(niveauCompetition, lue.niveauCompetition())
+                || !Objects.equals(statutProposition, lue.statutProposition())
+                || !Objects.equals(niveauPari, lue.niveauPari())
+                || !Objects.equals(versionSkill, lue.versionSkill())
+                || !Objects.equals(famille, lue.famille());
+    }
+
+    /** Le numéro de ligne bouge quand Tony trie ou insère : mise à jour silencieuse, sans toucher {@code importeLe}. */
+    public void deplacer(Integer ligneSource) {
+        this.ligneSource = ligneSource;
+    }
+
     public Long getId() {
         return id;
     }

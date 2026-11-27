@@ -41,7 +41,16 @@ services:
       APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?APP_PASSWORD_HASH manquant dans infra/.env}
       APP_REMEMBER_ME_KEY: ${APP_REMEMBER_ME_KEY:?APP_REMEMBER_ME_KEY manquant dans infra/.env}
       APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
+      # Import du journal Google Sheets (SPEC §7) : lecture seule, compte de service monté en /run/secrets/google-sa.json
+      JOURNAL_SHEET_ID: ${JOURNAL_SHEET_ID:-}
+      JOURNAL_SHEET_TAB: ${JOURNAL_SHEET_TAB:-Journal}
+      JOURNAL_SYNC_ENABLED: ${JOURNAL_SYNC_ENABLED:-true}
+      JOURNAL_SYNC_CRON: ${JOURNAL_SYNC_CRON:-0 0,30 * * * *}
+      JOURNAL_SYNC_DEBUT: ${JOURNAL_SYNC_DEBUT:-10:00}
+      JOURNAL_SYNC_FIN: ${JOURNAL_SYNC_FIN:-01:00}
       TZ: Europe/Paris
+    secrets:
+      - google-sa
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/bankroll/api/health || exit 1"]
       interval: 30s
@@ -50,6 +59,11 @@ services:
       start_period: 60s
     mem_limit: 512m
     restart: unless-stopped
+
+# Clé du compte de service Google (jamais dans Git : secrets/ est ignoré). Montée en lecture seule.
+secrets:
+  google-sa:
+    file: ../secrets/google-sa.json
 
 volumes:
   bankroll-db-data:

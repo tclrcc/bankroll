@@ -61,7 +61,24 @@ Les données restent dans le volume `bankroll_bankroll-db-data` (`down -v` les s
 | `APP_REMEMBER_ME_KEY` | oui | Clé de signature du cookie « rester connecté » (≥ 32 caractères). La changer déconnecte tous les appareils |
 | `APP_COOKIE_SECURE` | non (`true`) | Cookies `Secure`. Laisser `true` derrière nginx HTTPS ; `false` seulement pour un test HTTP local si le navigateur refuse les cookies `Secure` |
 
+| `JOURNAL_SHEET_ID` | pour l'import | ID du Sheets « Journal de paris » (segment entre `/d/` et `/edit` de son URL) |
+| `JOURNAL_SHEET_TAB` | non (`Journal`) | Nom exact de l'onglet (la plage lue est `A2:AE`) |
+| `JOURNAL_SYNC_ENABLED` | non (`true`) | `false` désactive la tâche planifiée (le bouton « Synchroniser » reste actif) |
+| `JOURNAL_SYNC_CRON` | non (`0 0,30 * * * *`) | Cron Spring (6 champs) de la tâche planifiée, fuseau Europe/Paris : toutes les 30 min |
+| `JOURNAL_SYNC_DEBUT` / `JOURNAL_SYNC_FIN` | non (`10:00` / `01:00`) | Fenêtre horaire de la tâche planifiée, bornes incluses, peut passer minuit |
+
+La clé du compte de service Google n'est **pas** une variable : c'est le fichier `secrets/google-sa.json` (`chmod 600`, ignoré par Git), monté en lecture seule dans le conteneur sous `/run/secrets/google-sa.json` par `docker-compose.yml`. Le fichier doit exister avant `docker compose up`.
+
 L'appli refuse de démarrer si une variable obligatoire manque ou si le hash n'est pas au format BCrypt (le message ne recopie jamais la valeur).
+
+## Import du journal Google Sheets (SPEC §7)
+
+Lecture seule de `Journal!A2:AE` avec un compte de service. Prérequis : `secrets/google-sa.json` en place, Sheets partagé en **Lecteur** avec l'e-mail du compte de service, `JOURNAL_SHEET_ID` dans `infra/.env`.
+
+- Tâche planifiée : toutes les 30 min de 10:00 à 01:00 (Europe/Paris), configurable (voir variables ci-dessus).
+- Import manuel (session connectée + jeton CSRF) : `POST /bankroll/api/import/journal` → rapport (lignes lues, créées, mises à jour, inchangées, ignorées + raisons, résultats reportés).
+- Dernier rapport : `GET /bankroll/api/import/dernier` (204 si aucun import). Les 100 derniers rapports sont conservés.
+- Journal non configuré : l'import manuel répond 409 `import-non-configure`, la tâche planifiée ne fait rien. Échec Google : 502 et rapport d'échec enregistré.
 
 ## Développement
 

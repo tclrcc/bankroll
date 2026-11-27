@@ -73,6 +73,18 @@ app:
     login-max-failures: 5
     login-failure-window: 15m
 
+  journal:
+    sheet-id: ${JOURNAL_SHEET_ID:}
+    tab: ${JOURNAL_SHEET_TAB:Journal}
+    credentials-file: ${JOURNAL_SA_FILE:/run/secrets/google-sa.json}
+    sheets-base-url: https://sheets.googleapis.com
+    sync:
+      enabled: ${JOURNAL_SYNC_ENABLED:true}
+      # Le cron se déclenche toutes les 30 min ; la fenêtre debut → fin (peut passer minuit) filtre les heures.
+      cron: ${JOURNAL_SYNC_CRON:0 0,30 * * * *}
+      debut: ${JOURNAL_SYNC_DEBUT:10:00}
+      fin: ${JOURNAL_SYNC_FIN:01:00}
+
 logging:
   level:
     org.springframework.security.web.authentication: INFO

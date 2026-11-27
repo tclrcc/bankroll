@@ -12,9 +12,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.jayway.jsonpath.JsonPath;
 
+import fr.tclrcc.bankroll.importjournal.JournalSheetsClient;
 import fr.tclrcc.bankroll.proposition.Proposition;
 import fr.tclrcc.bankroll.proposition.PropositionRepository;
 import fr.tclrcc.bankroll.proposition.domaine.PropositionLue;
@@ -32,6 +34,9 @@ public abstract class AbstractApiIT extends AbstractIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private PropositionRepository propositions;
+    /** Google Sheets n'est jamais appelé en test : le client est remplacé par un mock (réinitialisé à chaque test). */
+    @MockitoBean
+    protected JournalSheetsClient sheets;
 
     private TestHttpClient browser;
 
@@ -47,7 +52,7 @@ public abstract class AbstractApiIT extends AbstractIntegrationTest {
 
     @AfterEach
     void nettoyer() {
-        jdbc.execute("TRUNCATE selection, ticket, proposition, mouvement, parametres RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE selection, ticket, proposition, mouvement, parametres, rapport_import RESTART IDENTITY CASCADE");
         jdbc.execute("DELETE FROM categorie_ticket");
         jdbc.execute("""
                 INSERT INTO categorie_ticket (libelle, ordre) VALUES
