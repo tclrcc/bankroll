@@ -59,7 +59,7 @@ class TicketService {
     }
 
     @Transactional
-    TicketCreeDto creer(TicketRequetes.Creation requete) {
+    TicketEnregistreDto creer(TicketRequetes.Creation requete) {
         Parametres p = parametres.exiger();
         CategorieTicket categorie = categorieActive(requete.categorieId());
         List<Selection> selections = requete.selections().stream().map(this::construireSelection).toList();
@@ -89,7 +89,7 @@ class TicketService {
         };
 
         Ticket enregistre = tickets.save(ticket);
-        return new TicketCreeDto(TicketDto.de(enregistre), avertissements.stream().map(DepassementDto::de).toList());
+        return new TicketEnregistreDto(TicketDto.de(enregistre), avertissements.stream().map(DepassementDto::de).toList());
     }
 
     @Transactional(readOnly = true)
@@ -107,28 +107,40 @@ class TicketService {
     /**
      * Modifie le ticket et, si elles sont fournies, ses sélections ; journée de jeu, statut, gain net et origine sont
      * recalculés. Le cadre de mise est revérifié quand la mise augmente, que la journée de jeu change ou que le
-     * ticket cesse d'être freebet (SPEC §6), le ticket lui-même exclu des existants.
+     * ticket cesse d'être freebet (SPEC §6), le ticket lui-même exclu des existants. Les avertissements non bloquants
+     * (mise &gt; 5 unités) sont renvoyés dans tous les cas, comme à la création. Un ticket réglé reste modifiable.
      */
     @Transactional
-    TicketDto modifier(Long id, TicketRequetes.Modification requete) {
+    TicketEnregistreDto modifier(Long id, TicketRequetes.Modification requete) {
         Ticket ticket = charger(id);
         CategorieTicket categorie = categories.findById(requete.categorieId()).orElseThrow(
                 () -> new RequeteInvalideException("Catégorie " + requete.categorieId() + " inconnue."));
 
         // Vérification avant toute mutation : les lectures du contrôle ne doivent pas voir un état intermédiaire.
         Decision.Autorisee decision = null;
+        List<Depassement> avertissements = List.of();
         LocalDate nouvelleJournee = JourneeDeJeu.de(requete.datePose());
         BigDecimal nouvelleMise = Montants.euros(requete.mise());
         boolean recontrole = !requete.freebet() && (ticket.isFreebet()
                 || nouvelleMise.compareTo(ticket.getMise()) > 0
                 || !nouvelleJournee.equals(ticket.getJourneeJeu()));
-        Parametres p = recontrole ? parametres.charger().orElse(null) : null;
+        Parametres p = parametres.charger().orElse(null);
         if (p != null) {
             List<Depassement> depassements = CadreDeMise.verifierTicket(p.limites(), bankroll.unite(p, nouvelleJournee),
-                    new NouvelleMise(nouvelleJournee, nouvelleMise, false), bankroll.ticketsDomaineSauf(id));
-            switch (CadreDeMise.decider(depassements, requete.depassementAccepte(), requete.motifDepassement())) {
-                case Decision.Refusee refusee -> throw new DepassementRefuseException(refusee.bloquants());
-                case Decision.Autorisee autorisee -> decision = autorisee;
+                    new NouvelleMise(nouvelleJournee, nouvelleMise, requete.freebet()),
+                    bankroll.ticketsDomaineSauf(id));
+            if (recontrole) {
+                switch (CadreDeMise.decider(depassements, requete.depassementAccepte(),
+                        requete.motifDepassement())) {
+                    case Decision.Refusee refusee -> throw new DepassementRefuseException(refusee.bloquants());
+                    case Decision.Autorisee autorisee -> {
+                        decision = autorisee;
+                        avertissements = autorisee.avertissements();
+                    }
+                }
+            } else {
+                // Pas de revérification des limites bloquantes, mais l'avertissement reste informatif.
+                avertissements = depassements.stream().filter(d -> !d.bloquant()).toList();
             }
         }
 
@@ -147,7 +159,8 @@ class TicketService {
             ticket.remplacerSelections(selectionsModifiees(ticket, requete.selections()));
         }
         ticket.recalculer();
-        return TicketDto.de(tickets.saveAndFlush(ticket));
+        return new TicketEnregistreDto(TicketDto.de(tickets.saveAndFlush(ticket)),
+                avertissements.stream().map(DepassementDto::de).toList());
     }
 
     private List<Selection> selectionsModifiees(Ticket ticket, List<TicketRequetes.SelectionModifiee> demandees) {

@@ -277,6 +277,41 @@ class TicketApiIT extends AbstractApiIT {
     }
 
     @Test
+    void modifierRenvoieLesAvertissementsAuMemeFormatQueLaCreation() {
+        configurer("FIXE", "5.00", "");
+        long id = creerSimpleEnCours("30", "2.00");
+
+        // mise inchangée (pas de revérification des limites) : l'avertissement est tout de même renvoyé
+        Rep inchangee = put("/tickets/" + id, modif(SOIREE, "30", "")).attendu(200);
+        assertThat(inchangee.<List<Object>>lire("$.avertissements")).hasSize(1);
+        assertThat(inchangee.texte("$.avertissements[0].type")).isEqualTo("MISE_SUPERIEURE_5_UNITES");
+        assertThat(inchangee.<Boolean>lire("$.avertissements[0].bloquant")).isFalse();
+        assertThat(inchangee.montant("$.avertissements[0].seuil")).isEqualByComparingTo("25");
+        assertThat(inchangee.montant("$.ticket.mise")).isEqualByComparingTo("30.00");
+
+        // mise qui augmente (revérification) : même avertissement
+        assertThat(put("/tickets/" + id, modif(SOIREE, "40", "")).attendu(200)
+                .<List<Object>>lire("$.avertissements")).hasSize(1);
+
+        // sous le seuil : aucun avertissement
+        assertThat(put("/tickets/" + id, modif(SOIREE, "25", "")).attendu(200)
+                .<List<Object>>lire("$.avertissements")).isEmpty();
+    }
+
+    @Test
+    void unTicketRegleResteModifiableEtRenvoieSesAvertissements() {
+        configurer("FIXE", "5.00", "");
+        long id = creerSimpleEnCours("10", "2.00");
+        regler(id, selections(id).getFirst(), "GAGNE").attendu(200);
+
+        Rep r = put("/tickets/" + id, modif(SOIREE, "30", "")).attendu(200);
+
+        assertThat(r.texte("$.ticket.statut")).isEqualTo("GAGNE");
+        assertThat(r.montant("$.ticket.gainNet")).isEqualByComparingTo("30.00");
+        assertThat(r.<List<Object>>lire("$.avertissements")).hasSize(1);
+    }
+
+    @Test
     void stopLossHebdoBloqueLesNouvellesMisesApresUnePerte() {
         configurer("FIXE", "25.00", ", \"stopLossHebdo\": 20");
         long perdu = creerSimpleEnCours("25", "2.00");
@@ -360,13 +395,13 @@ class TicketApiIT extends AbstractApiIT {
                  "coteFinale": 3.00, "boost": true, "ressenti": "CONTRE_ANALYSE", "note": "corrigé"}
                 """.formatted(idCategorie("Fun"))).attendu(200);
 
-        assertThat(r.montant("$.gainNet")).isEqualByComparingTo("40.00");
-        assertThat(r.texte("$.statut")).isEqualTo("GAGNE");
-        assertThat(r.texte("$.journeeJeu")).isEqualTo("2026-11-27");
-        assertThat(r.texte("$.categorie.libelle")).isEqualTo("Fun");
-        assertThat(r.<Boolean>lire("$.boost")).isTrue();
-        assertThat(r.texte("$.ressenti")).isEqualTo("CONTRE_ANALYSE");
-        assertThat(r.texte("$.note")).isEqualTo("corrigé");
+        assertThat(r.montant("$.ticket.gainNet")).isEqualByComparingTo("40.00");
+        assertThat(r.texte("$.ticket.statut")).isEqualTo("GAGNE");
+        assertThat(r.texte("$.ticket.journeeJeu")).isEqualTo("2026-11-27");
+        assertThat(r.texte("$.ticket.categorie.libelle")).isEqualTo("Fun");
+        assertThat(r.<Boolean>lire("$.ticket.boost")).isTrue();
+        assertThat(r.texte("$.ticket.ressenti")).isEqualTo("CONTRE_ANALYSE");
+        assertThat(r.texte("$.ticket.note")).isEqualTo("corrigé");
 
         put("/tickets/" + id, """
                 {"datePose": "2026-11-28T10:00:00Z", "categorieId": %d, "mise": 20, "freebet": true,
@@ -672,9 +707,9 @@ class TicketApiIT extends AbstractApiIT {
         put("/tickets/" + id, modif(SOIREE, "50", ", \"depassementAccepte\": true")).problem(409);
         Rep accepte = put("/tickets/" + id, modif(SOIREE, "50",
                 ", \"depassementAccepte\": true, \"motifDepassement\": \"gros match\"")).attendu(200);
-        assertThat(accepte.<Boolean>lire("$.depassementLimite")).isTrue();
-        assertThat(accepte.texte("$.motifDepassement")).isEqualTo("gros match");
-        assertThat(accepte.montant("$.mise")).isEqualByComparingTo("50.00");
+        assertThat(accepte.<Boolean>lire("$.ticket.depassementLimite")).isTrue();
+        assertThat(accepte.texte("$.ticket.motifDepassement")).isEqualTo("gros match");
+        assertThat(accepte.montant("$.ticket.mise")).isEqualByComparingTo("50.00");
     }
 
     @Test
@@ -730,27 +765,27 @@ class TicketApiIT extends AbstractApiIT {
                   {"sport": "Foot", "match": "G - H", "marche": "BTTS", "choix": "Oui", "cote": 1.20}]
                 """.formatted(s.get(0), s.get(1)))).attendu(200);
 
-        assertThat(r.<Integer>lire("$.nbSelections")).isEqualTo(3);
-        assertThat(r.<List<Integer>>lire("$.selections[*].ordre")).containsExactly(1, 2, 3);
-        assertThat(r.<List<Integer>>lire("$.selections[*].id").subList(0, 2)).containsExactly(s.get(0), s.get(1));
-        assertThat(r.<List<Integer>>lire("$.selections[*].id")).doesNotContain(s.get(2));
-        assertThat(r.texte("$.selections[0].choix")).isEqualTo("A bis");
-        assertThat(r.texte("$.selections[0].match")).as("champ absent = inchangé").isEqualTo("A - B");
-        assertThat(r.montant("$.selections[0].cote")).isEqualByComparingTo("1.60");
-        assertThat(r.texte("$.selections[0].resultat")).as("résultat conservé").isEqualTo("GAGNE");
-        assertThat(r.texte("$.selections[2].resultat")).isEqualTo("EN_ATTENTE");
-        assertThat(r.texte("$.statut")).isEqualTo("EN_COURS");
+        assertThat(r.<Integer>lire("$.ticket.nbSelections")).isEqualTo(3);
+        assertThat(r.<List<Integer>>lire("$.ticket.selections[*].ordre")).containsExactly(1, 2, 3);
+        assertThat(r.<List<Integer>>lire("$.ticket.selections[*].id").subList(0, 2)).containsExactly(s.get(0), s.get(1));
+        assertThat(r.<List<Integer>>lire("$.ticket.selections[*].id")).doesNotContain(s.get(2));
+        assertThat(r.texte("$.ticket.selections[0].choix")).isEqualTo("A bis");
+        assertThat(r.texte("$.ticket.selections[0].match")).as("champ absent = inchangé").isEqualTo("A - B");
+        assertThat(r.montant("$.ticket.selections[0].cote")).isEqualByComparingTo("1.60");
+        assertThat(r.texte("$.ticket.selections[0].resultat")).as("résultat conservé").isEqualTo("GAGNE");
+        assertThat(r.texte("$.ticket.selections[2].resultat")).isEqualTo("EN_ATTENTE");
+        assertThat(r.texte("$.ticket.statut")).isEqualTo("EN_COURS");
 
         // On retire la sélection en attente : le ticket est réglé, statut et gain net recalculés.
-        int nouvelle = r.<Integer>lire("$.selections[2].id");
+        int nouvelle = r.<Integer>lire("$.ticket.selections[2].id");
         Rep reglé = put("/tickets/" + id, modif(SOIREE, "5", """
                 , "selections": [{"id": %d}, {"id": %d}]
                 """.formatted(s.get(1), s.get(0)))).attendu(200);
-        assertThat(reglé.texte("$.statut")).isEqualTo("GAGNE");
-        assertThat(reglé.montant("$.gainNet")).isEqualByComparingTo("5.00"); // 5 × (2,00 − 1)
-        assertThat(reglé.<List<Integer>>lire("$.selections[*].id")).containsExactly(s.get(1), s.get(0))
+        assertThat(reglé.texte("$.ticket.statut")).isEqualTo("GAGNE");
+        assertThat(reglé.montant("$.ticket.gainNet")).isEqualByComparingTo("5.00"); // 5 × (2,00 − 1)
+        assertThat(reglé.<List<Integer>>lire("$.ticket.selections[*].id")).containsExactly(s.get(1), s.get(0))
                 .doesNotContain(nouvelle);
-        assertThat(reglé.<List<Integer>>lire("$.selections[*].ordre")).containsExactly(1, 2);
+        assertThat(reglé.<List<Integer>>lire("$.ticket.selections[*].ordre")).containsExactly(1, 2);
     }
 
     @Test
@@ -765,8 +800,8 @@ class TicketApiIT extends AbstractApiIT {
                 , "selections": [{"id": %d}, {"propositionId": %d}]
                 """.formatted(perso, proposition))).attendu(200);
 
-        assertThat(r.texte("$.origine")).isEqualTo("MIXTE");
-        assertThat(r.texte("$.selections[1].versionSkill")).isEqualTo("Skill v3");
+        assertThat(r.texte("$.ticket.origine")).isEqualTo("MIXTE");
+        assertThat(r.texte("$.ticket.selections[1].versionSkill")).isEqualTo("Skill v3");
     }
 
     @Test
@@ -867,9 +902,9 @@ class TicketApiIT extends AbstractApiIT {
                 , "selections": [{"id": %d}, {"propositionId": %d}]
                 """.formatted(selections(id).getFirst(), gagnee))).attendu(200);
 
-        assertThat(r.texte("$.selections[1].resultat")).isEqualTo("GAGNE");
-        assertThat(r.<Boolean>lire("$.selections[1].resultatImporte")).isTrue();
-        assertThat(r.<Boolean>lire("$.selections[0].resultatImporte")).as("saisie manuelle").isFalse();
-        assertThat(r.texte("$.statut")).isEqualTo("GAGNE");
+        assertThat(r.texte("$.ticket.selections[1].resultat")).isEqualTo("GAGNE");
+        assertThat(r.<Boolean>lire("$.ticket.selections[1].resultatImporte")).isTrue();
+        assertThat(r.<Boolean>lire("$.ticket.selections[0].resultatImporte")).as("saisie manuelle").isFalse();
+        assertThat(r.texte("$.ticket.statut")).isEqualTo("GAGNE");
     }
 }

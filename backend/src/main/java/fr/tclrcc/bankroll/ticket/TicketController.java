@@ -33,8 +33,8 @@ class TicketController {
     }
 
     @PostMapping
-    ResponseEntity<TicketCreeDto> creer(@Valid @RequestBody TicketRequetes.Creation requete) {
-        TicketCreeDto cree = service.creer(requete);
+    ResponseEntity<TicketEnregistreDto> creer(@Valid @RequestBody TicketRequetes.Creation requete) {
+        TicketEnregistreDto cree = service.creer(requete);
         return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
                 .buildAndExpand(cree.ticket().id()).toUri()).body(cree);
     }
@@ -59,7 +59,7 @@ class TicketController {
     }
 
     @PutMapping("/{id}")
-    TicketDto modifier(@PathVariable Long id, @Valid @RequestBody TicketRequetes.Modification requete) {
+    TicketEnregistreDto modifier(@PathVariable Long id, @Valid @RequestBody TicketRequetes.Modification requete) {
         return service.modifier(id, requete);
     }
 
