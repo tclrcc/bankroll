@@ -40,6 +40,15 @@ public final class TestHttpClient {
         return send(builder);
     }
 
+    public HttpResponse<String> sendJson(String method, String path, String json, Map<String, String> headers) {
+        HttpRequest.Builder builder = request(path)
+                .header("Content-Type", "application/json")
+                .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(json));
+        headers.forEach(builder::header);
+        return send(builder);
+    }
+
     public HttpResponse<String> postForm(String path, Map<String, String> form, Map<String, String> headers) {
         String body = form.entrySet().stream()
                 .map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))
