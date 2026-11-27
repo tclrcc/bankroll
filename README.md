@@ -105,6 +105,14 @@ Serveur de dev Angular (proxy `/bankroll/api` → `localhost:8080`), sur <http:/
 cd frontend && npm start
 ```
 
+## Écrans (lot 5)
+
+Accueil (`/`), Nouveau ticket (`/nouveau-ticket`, étape 2 via `?etape=2`), À régler (`/a-regler`), Paramètres minimaux (`/parametres`). Au premier lancement (`GET /api/parametres` → `configure: false`), tout écran métier renvoie vers Paramètres : capital initial, date de début, mode et valeur de l'unité. Les limites et les catégories viendront au lot 6.
+
+## Tester depuis un PC par tunnel SSH
+
+L'appli n'écoute que sur `127.0.0.1:8095` du VPS. Tunnel (MobaXterm : *Tunneling → New SSH tunnel → Local port forwarding*, port local `8095`, hôte distant `127.0.0.1`, port distant `8095`), ou en ligne de commande : `ssh -L 8095:127.0.0.1:8095 <vps>`. Puis ouvrir <http://localhost:8095/bankroll/>. Chrome, Edge et Firefox acceptent les cookies `Secure` sur `http://localhost` : `APP_COOKIE_SECURE=true` peut rester tel quel. Si la connexion boucle (cookie refusé), passer `APP_COOKIE_SECURE=false` dans `infra/.env`, relancer `docker compose -f infra/docker-compose.yml up -d`, puis le remettre à `true` après le test.
+
 ## Sécurité (SPEC §9)
 
 - Tout `/bankroll/api/**` exige une session, sauf `GET /api/health` et `POST /api/auth/login`. Sans session : `401` (ProblemDetail).
