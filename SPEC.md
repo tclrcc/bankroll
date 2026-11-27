@@ -143,8 +143,8 @@ Produit des cotes des sélections, arrondi à 2 décimales, **éditable** (Betcl
 - `bankrollCourante = capitalInitial + Σ DEPOT − Σ RETRAIT + Σ AJUSTEMENT + Σ gainNet (tickets réglés)`
 - `misesEngagees = Σ mise des tickets EN_COURS non freebet`
 - `disponible = bankrollCourante − misesEngagees`
-- `soldeFreebet = Σ FREEBET_RECU − Σ mise des tickets freebet`
-- `unite` = `valeurUnite` (FIXE) ou `bankrollCourante au 1er du mois × valeurUnite %` (POURCENTAGE), arrondie à 0,50 €
+- `soldeFreebet = Σ FREEBET_RECU − Σ mise des tickets freebet`, **hors tickets `REMBOURSE` ou `ANNULE`** (le freebet est recrédité par Betclic : il n'est pas déduit du solde)
+- `unite` = `valeurUnite` (FIXE) ou `bankrollCourante au 1er du mois × valeurUnite %` (POURCENTAGE), arrondie à 0,50 € **au plus proche (HALF_UP)** : 5,10 → 5,00 ; 5,25 → 5,50
 
 ### 5.6 Statistiques (tickets réglés uniquement, freebets exclus du ROI)
 - `ROI = Σ gainNet / Σ mise` ; `taux de réussite tickets = nb GAGNE / nb (GAGNE + PERDU + CASH_OUT)`
@@ -170,7 +170,7 @@ Les freebets ne comptent pas dans le plafond soirée ni dans le stop-loss. Le ta
 - Lecture `Journal!A2:AE` avec `valueRenderOption=UNFORMATTED_VALUE` et `dateTimeRenderOption=FORMATTED_STRING`. Parseur **tolérant** : nombres en `1.5` ou `"1,50"`, dates `jj/mm/aaaa`, cellules vides, lignes incomplètes (sans date ou sans match → ignorées et comptées dans le rapport).
 - Déclenchement : bouton « Synchroniser » + tâche planifiée toutes les 30 min de 10h à 01h (configurable).
 - Upsert par `cleStable`. Proposition absente du dernier import → `vueAuDernierImport = false` (jamais supprimée si une sélection y est liée).
-- **Résultats** : quand une proposition passe à G/P/R et qu'une sélection liée est `EN_ATTENTE`, appliquer G→`GAGNE`, P→`PERDU`, R→`ANNULE`, avec `resultatImporte = true`. Tony peut corriger ; une correction manuelle n'est jamais écrasée par un import ultérieur.
+- **Résultats** : quand une proposition passe à G/P/R et qu'une sélection liée est `EN_ATTENTE` **ou** a `resultatImporte = true`, appliquer G→`GAGNE`, P→`PERDU`, R→`ANNULE`, avec `resultatImporte = true` (le journal peut corriger sa propre erreur, ex. G → P). Tony peut corriger : une modification manuelle met `resultatImporte = false` et n'est plus jamais écrasée par un import ultérieur. Une proposition revenue à « en attente » (cellule vidée) ne modifie rien.
 - Rapport d'import conservé (date, lignes lues, créées, mises à jour, ignorées + raisons) et visible dans l'UI.
 - **Aucune écriture dans le Sheets en V1.**
 
@@ -241,3 +241,5 @@ UI sobre, lisible au soleil, thème sombre par défaut. Montants : vert positif,
 17. Clé stable identique après tri du Sheets ; doublon exact → suffixe d'occurrence
 18. Parseur : `"1,50"`, `1.5`, `"67,0%"`, cellule vide, ligne sans match
 19. Unité POURCENTAGE 2 % d'une bankroll de 263 € → 5,26 € arrondi à 5,50 €
+20. Freebet 10 € sur ticket REMBOURSE → solde freebet inchangé
+21. Unité 5,10 € → 5,00 €
