@@ -1,0 +1,20 @@
+# SPEC §6 : un dépôt qui dépasse le budget mensuel est enregistré avec « Je dépasse volontairement ma limite » + motif.
+# Même CHECK que ticket (ck_ticket_motif_requis).
+databaseChangeLog:
+  - changeSet:
+      id: 0008-mouvement-depassement
+      author: bankroll
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE mouvement
+                  ADD COLUMN depassement_limite boolean NOT NULL DEFAULT false,
+                  ADD COLUMN motif_depassement  text,
+                  ADD CONSTRAINT ck_mouvement_motif_requis CHECK (NOT depassement_limite OR motif_depassement IS NOT NULL);
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE mouvement
+                  DROP CONSTRAINT ck_mouvement_motif_requis,
+                  DROP COLUMN motif_depassement,
+                  DROP COLUMN depassement_limite;

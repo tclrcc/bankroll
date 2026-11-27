@@ -87,6 +87,11 @@ public abstract class AbstractApiIT extends AbstractIntegrationTest {
                 Instant.now())).getId();
     }
 
+    /** Résultat du journal : GAGNE, PERDU, REMBOURSE ou EN_ATTENTE. */
+    protected void resultatProposition(long propositionId, String resultat) {
+        jdbc.update("UPDATE proposition SET resultat = ? WHERE id = ?", resultat, propositionId);
+    }
+
     protected void retirerDuJournal(long propositionId) {
         jdbc.update("UPDATE proposition SET vue_au_dernier_import = false WHERE id = ?", propositionId);
     }

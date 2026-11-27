@@ -37,7 +37,10 @@ public sealed interface ResumeReponse {
             List<Alerte> alertes) implements ResumeReponse {
     }
 
-    /** Résultat net des tickets réglés d'une période de journées de jeu (bornes incluses). */
+    /**
+     * Résultat net des tickets réglés d'une période de journées de jeu (bornes incluses). Il <b>inclut les gains
+     * freebet</b> (comme la bankroll courante) ; le ROI de SPEC §5.6 les exclura.
+     */
     record Bilan(LocalDate du, LocalDate au, BigDecimal gainNet, int nbTicketsRegles) {
     }
 

@@ -647,4 +647,229 @@ class TicketApiIT extends AbstractApiIT {
         assertThat(r.texte("$.type")).isEqualTo("statut-non-manuel");
         post("/tickets/9999/statut-derive", null).problem(404);
     }
+
+    // ---- lot 3 bis : cadre de mise à la modification ----
+
+    private String modif(String datePose, String mise, String extras) {
+        return """
+                {"datePose": "%s", "categorieId": %d, "mise": %s, "coteFinale": 2.00 %s}
+                """.formatted(datePose, idCategorie("Confiance"), mise, extras);
+    }
+
+    @Test
+    void passerLaMiseDe5a50AuDessusDuPlafondRenvoie409() {
+        configurer("FIXE", "100.00", ", \"plafondSoiree\": 30");
+        long id = creerSimpleEnCours("5", "2.00");
+
+        Rep refus = put("/tickets/" + id, modif(SOIREE, "50", "")).problem(409);
+
+        assertThat(refus.texte("$.type")).isEqualTo("depassement-limite");
+        assertThat(refus.texte("$.depassements[0].type")).isEqualTo("PLAFOND_SOIREE");
+        assertThat(refus.montant("$.depassements[0].valeur")).as("le ticket n'est pas compté deux fois")
+                .isEqualByComparingTo("50");
+        assertThat(ticket(id).montant("$.mise")).isEqualByComparingTo("5.00");
+
+        put("/tickets/" + id, modif(SOIREE, "50", ", \"depassementAccepte\": true")).problem(409);
+        Rep accepte = put("/tickets/" + id, modif(SOIREE, "50",
+                ", \"depassementAccepte\": true, \"motifDepassement\": \"gros match\"")).attendu(200);
+        assertThat(accepte.<Boolean>lire("$.depassementLimite")).isTrue();
+        assertThat(accepte.texte("$.motifDepassement")).isEqualTo("gros match");
+        assertThat(accepte.montant("$.mise")).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void leTicketModifieNEstPasCompteDansSesPropresExistants() {
+        configurer("FIXE", "100.00", ", \"plafondSoiree\": 30");
+        long id = creerSimpleEnCours("25", "2.00");
+
+        // 25 → 28 : seul, 28 ≤ 30 (compté deux fois, ce serait 53)
+        put("/tickets/" + id, modif(SOIREE, "28", "")).attendu(200);
+        creerSimpleEnCours("2", "2.00");
+        put("/tickets/" + id, modif(SOIREE, "29", "")).problem(409);
+    }
+
+    @Test
+    void baisseDeMiseEtFreebetNeDeclenchentPasLaVerification() {
+        configurer("FIXE", "100.00", ", \"plafondSoiree\": 30");
+        long id = post("/tickets", simple(SOIREE, idCategorie("Confiance"), "40", "2.00",
+                ", \"depassementAccepte\": true, \"motifDepassement\": \"derby\"")).attendu(201)
+                .<Integer>lire("$.ticket.id");
+
+        put("/tickets/" + id, modif(SOIREE, "35", "")).attendu(200);
+        put("/tickets/" + id, modif(SOIREE, "80", ", \"freebet\": true")).attendu(200);
+        assertThat(ticket(id).<Boolean>lire("$.depassementLimite")).as("drapeau conservé").isTrue();
+        put("/tickets/" + id, modif(SOIREE, "80", "")).problem(409);
+    }
+
+    @Test
+    void changerDeJourneeDeJeuReverifieLePlafond() {
+        configurer("FIXE", "100.00", ", \"plafondSoiree\": 30");
+        long a = creerSimpleEnCours("20", "2.00");
+        creer(simple("2026-11-28T19:30:00Z", idCategorie("Confiance"), "20", "2.00", ""));
+
+        Rep refus = put("/tickets/" + a, modif("2026-11-28T20:00:00Z", "20", "")).problem(409);
+        assertThat(refus.montant("$.depassements[0].valeur")).isEqualByComparingTo("40");
+        // même journée de jeu, même mise : aucune revérification
+        put("/tickets/" + a, modif("2026-11-27T20:00:00Z", "20", "")).attendu(200);
+    }
+
+    // ---- lot 3 bis : édition des sélections ----
+
+    @Test
+    void editerLesSelectionsAjouteSupprimeModifieEtReordonne() {
+        configurer();
+        long id = creerCombine3("5");
+        List<Integer> s = selections(id);
+        regler(id, s.get(0), "GAGNE").attendu(200);
+        regler(id, s.get(1), "GAGNE").attendu(200);
+
+        Rep r = put("/tickets/" + id, modif(SOIREE, "5", """
+                , "selections": [
+                  {"id": %d, "cote": 1.60, "choix": "A bis"},
+                  {"id": %d},
+                  {"sport": "Foot", "match": "G - H", "marche": "BTTS", "choix": "Oui", "cote": 1.20}]
+                """.formatted(s.get(0), s.get(1)))).attendu(200);
+
+        assertThat(r.<Integer>lire("$.nbSelections")).isEqualTo(3);
+        assertThat(r.<List<Integer>>lire("$.selections[*].ordre")).containsExactly(1, 2, 3);
+        assertThat(r.<List<Integer>>lire("$.selections[*].id").subList(0, 2)).containsExactly(s.get(0), s.get(1));
+        assertThat(r.<List<Integer>>lire("$.selections[*].id")).doesNotContain(s.get(2));
+        assertThat(r.texte("$.selections[0].choix")).isEqualTo("A bis");
+        assertThat(r.texte("$.selections[0].match")).as("champ absent = inchangé").isEqualTo("A - B");
+        assertThat(r.montant("$.selections[0].cote")).isEqualByComparingTo("1.60");
+        assertThat(r.texte("$.selections[0].resultat")).as("résultat conservé").isEqualTo("GAGNE");
+        assertThat(r.texte("$.selections[2].resultat")).isEqualTo("EN_ATTENTE");
+        assertThat(r.texte("$.statut")).isEqualTo("EN_COURS");
+
+        // On retire la sélection en attente : le ticket est réglé, statut et gain net recalculés.
+        int nouvelle = r.<Integer>lire("$.selections[2].id");
+        Rep reglé = put("/tickets/" + id, modif(SOIREE, "5", """
+                , "selections": [{"id": %d}, {"id": %d}]
+                """.formatted(s.get(1), s.get(0)))).attendu(200);
+        assertThat(reglé.texte("$.statut")).isEqualTo("GAGNE");
+        assertThat(reglé.montant("$.gainNet")).isEqualByComparingTo("5.00"); // 5 × (2,00 − 1)
+        assertThat(reglé.<List<Integer>>lire("$.selections[*].id")).containsExactly(s.get(1), s.get(0))
+                .doesNotContain(nouvelle);
+        assertThat(reglé.<List<Integer>>lire("$.selections[*].ordre")).containsExactly(1, 2);
+    }
+
+    @Test
+    void editerLesSelectionsRecalculeLOrigine() {
+        configurer();
+        long proposition = proposition("2026-11-27", "Foot", "PSG - OM", "Résultat", "PSG", "1.55", 2);
+        long id = creerSimpleEnCours("5", "2.00");
+        int perso = selections(id).getFirst();
+        assertThat(ticket(id).texte("$.origine")).isEqualTo("PERSO");
+
+        Rep r = put("/tickets/" + id, modif(SOIREE, "5", """
+                , "selections": [{"id": %d}, {"propositionId": %d}]
+                """.formatted(perso, proposition))).attendu(200);
+
+        assertThat(r.texte("$.origine")).isEqualTo("MIXTE");
+        assertThat(r.texte("$.selections[1].versionSkill")).isEqualTo("Skill v3");
+    }
+
+    @Test
+    void editionDesSelectionsRefuseLesCasInvalides() {
+        configurer();
+        long id = creerCombine3("5");
+        long autre = creerSimpleEnCours("5", "2.00");
+        List<Integer> s = selections(id);
+        int etrangere = selections(autre).getFirst();
+        long proposition = proposition("2026-11-27", "Foot", "PSG - OM", "Résultat", "PSG", "1.55", 2);
+
+        put("/tickets/" + id, modif(SOIREE, "5", ", \"selections\": []")).problem(400);
+        put("/tickets/" + id, modif(SOIREE, "5", ", \"selections\": [{\"id\": " + etrangere + "}]")).problem(400);
+        put("/tickets/" + id, modif(SOIREE, "5", ", \"selections\": [{\"id\": " + s.get(0) + "}, {\"id\": "
+                + s.get(0) + "}]")).problem(400);
+        put("/tickets/" + id, modif(SOIREE, "5", ", \"selections\": [{\"id\": " + s.get(0)
+                + ", \"propositionId\": " + proposition + "}]")).problem(400);
+        put("/tickets/" + id, modif(SOIREE, "5", ", \"selections\": [{\"match\": \"X - Y\"}]")).problem(400);
+        put("/tickets/" + id, modif(SOIREE, "5", ", \"selections\": [{\"id\": " + s.get(0) + ", \"cote\": 1.0}]"))
+                .problem(400);
+        assertThat(selections(id)).as("rien n'a changé").containsExactlyElementsOf(s);
+    }
+
+    @Test
+    void sansListeDeSelectionsLesSelectionsRestentInchangees() {
+        configurer();
+        long id = creerCombine3("5");
+        List<Integer> s = selections(id);
+
+        put("/tickets/" + id, modif(SOIREE, "5", ", \"note\": \"x\"")).attendu(200);
+
+        assertThat(selections(id)).containsExactlyElementsOf(s);
+    }
+
+    // ---- lot 3 bis : report du résultat à la liaison ----
+
+    @Test
+    void ticketSaisiApresLeMatchEstRegleImmediatement() {
+        configurer();
+        long gagnee = proposition("2026-11-27", "Foot", "PSG - OM", "Résultat", "PSG", "1.55", 2);
+        long perdue = proposition("2026-11-27", "Foot", "Lyon - Nice", "Résultat", "Lyon", "1.60", 3);
+        long remboursee = proposition("2026-11-27", "Foot", "Lens - Brest", "Résultat", "Lens", "1.70", 4);
+        resultatProposition(gagnee, "GAGNE");
+        resultatProposition(perdue, "PERDU");
+        resultatProposition(remboursee, "REMBOURSE");
+        long confiance = idCategorie("Confiance");
+
+        Rep g = post("/tickets", """
+                {"datePose": "%s", "categorieId": %d, "mise": 10, "selections": [{"propositionId": %d}]}
+                """.formatted(SOIREE, confiance, gagnee)).attendu(201);
+        assertThat(g.texte("$.ticket.statut")).isEqualTo("GAGNE");
+        assertThat(g.montant("$.ticket.gainNet")).isEqualByComparingTo("5.50");
+        assertThat(g.texte("$.ticket.selections[0].resultat")).isEqualTo("GAGNE");
+        assertThat(g.<Boolean>lire("$.ticket.selections[0].resultatImporte")).isTrue();
+
+        Rep p = post("/tickets", """
+                {"datePose": "%s", "categorieId": %d, "mise": 10, "selections": [{"propositionId": %d}]}
+                """.formatted(SOIREE, confiance, perdue)).attendu(201);
+        assertThat(p.texte("$.ticket.statut")).isEqualTo("PERDU");
+        assertThat(p.montant("$.ticket.gainNet")).isEqualByComparingTo("-10.00");
+
+        Rep r = post("/tickets", """
+                {"datePose": "%s", "categorieId": %d, "mise": 10, "selections": [{"propositionId": %d}]}
+                """.formatted(SOIREE, confiance, remboursee)).attendu(201);
+        assertThat(r.texte("$.ticket.selections[0].resultat")).isEqualTo("ANNULE");
+        assertThat(r.texte("$.ticket.statut")).isEqualTo("REMBOURSE");
+        assertThat(r.montant("$.ticket.gainNet")).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void combineMelangeantSelectionResolueEtEnAttenteResteEnCours() {
+        configurer();
+        long gagnee = proposition("2026-11-27", "Foot", "PSG - OM", "Résultat", "PSG", "1.55", 2);
+        long attente = proposition("2026-11-27", "Foot", "Lyon - Nice", "Résultat", "Lyon", "1.60", 3);
+        resultatProposition(gagnee, "GAGNE");
+
+        Rep r = post("/tickets", """
+                {"datePose": "%s", "categorieId": %d, "mise": 10,
+                 "selections": [{"propositionId": %d}, {"propositionId": %d}]}
+                """.formatted(SOIREE, idCategorie("Confiance"), gagnee, attente)).attendu(201);
+
+        assertThat(r.texte("$.ticket.statut")).isEqualTo("EN_COURS");
+        assertThat(r.texte("$.ticket.selections[0].resultat")).isEqualTo("GAGNE");
+        assertThat(r.<Boolean>lire("$.ticket.selections[0].resultatImporte")).isTrue();
+        assertThat(r.texte("$.ticket.selections[1].resultat")).isEqualTo("EN_ATTENTE");
+        assertThat(r.<Boolean>lire("$.ticket.selections[1].resultatImporte")).isFalse();
+    }
+
+    @Test
+    void ajoutDUneSelectionLieeDejaResolueAppliqueLeResultat() {
+        configurer();
+        long gagnee = proposition("2026-11-27", "Foot", "PSG - OM", "Résultat", "PSG", "1.55", 2);
+        resultatProposition(gagnee, "GAGNE");
+        long id = creerSimpleEnCours("10", "2.00");
+        regler(id, selections(id).getFirst(), "GAGNE").attendu(200);
+
+        Rep r = put("/tickets/" + id, modif(SOIREE, "10", """
+                , "selections": [{"id": %d}, {"propositionId": %d}]
+                """.formatted(selections(id).getFirst(), gagnee))).attendu(200);
+
+        assertThat(r.texte("$.selections[1].resultat")).isEqualTo("GAGNE");
+        assertThat(r.<Boolean>lire("$.selections[1].resultatImporte")).isTrue();
+        assertThat(r.<Boolean>lire("$.selections[0].resultatImporte")).as("saisie manuelle").isFalse();
+        assertThat(r.texte("$.statut")).isEqualTo("GAGNE");
+    }
 }

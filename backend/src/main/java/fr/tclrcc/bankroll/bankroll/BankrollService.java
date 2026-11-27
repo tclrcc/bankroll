@@ -59,6 +59,12 @@ public class BankrollService {
         return tickets.findAll().stream().map(Ticket::versBankroll).toList();
     }
 
+    /** Comme {@link #ticketsDomaine()} sans le ticket modifié (revérification du cadre de mise). */
+    @Transactional(readOnly = true)
+    public List<TicketBankroll> ticketsDomaineSauf(Long ticketId) {
+        return tickets.findAll().stream().filter(t -> !t.getId().equals(ticketId)).map(Ticket::versBankroll).toList();
+    }
+
     @Transactional(readOnly = true)
     public List<MouvementBankroll> mouvementsDomaine() {
         return mouvements.findAll().stream().map(Mouvement::versDomaine).toList();

@@ -57,6 +57,7 @@ Non-objectifs V1 : prédiction, calcul de value/edge/Kelly, conseils de mise aut
 ### 4.2 `Mouvement` (argent réel entre la banque et le compte Betclic)
 - `id`, `date`, `type` : `DEPOT` | `RETRAIT` | `FREEBET_RECU` | `AJUSTEMENT`
 - `montant` (> 0), `commentaire`
+- `depassementLimite` (bool, défaut `false`) + `motifDepassement` : renseignés quand un `DEPOT` dépasse le budget mensuel et que Tony l'accepte (§6) ; même contrainte que sur le ticket (motif obligatoire si `depassementLimite`).
 - `FREEBET_RECU` alimente le solde freebet, pas la bankroll en €. `AJUSTEMENT` (signé) sert à recaler sur le solde réel Betclic.
 
 ### 4.3 `Ticket`
@@ -82,6 +83,8 @@ Non-objectifs V1 : prédiction, calcul de value/edge/Kelly, conseils de mise aut
 - `resultatImporte` (bool : résultat repris automatiquement du journal)
 - `propositionId` (nullable) → origine `SKILL` si renseigné, sinon `PERSO`
 - Snapshot : à la liaison, copier les champs de la proposition (le journal peut changer ensuite)
+- Si la proposition est déjà `G`/`P`/`R` au moment de la liaison (saisie après le match, ou ajout d'une sélection liée à un ticket existant), le résultat est reporté tout de suite avec `resultatImporte = true` (règle de §7).
+- Un ticket se modifie avec ses sélections : ajout, suppression, correction (au moins une sélection) ; le statut, le gain net et l'origine sont recalculés.
 
 ### 4.5 `Proposition` (copie en lecture seule du journal)
 Colonnes du Sheets « Journal de paris », onglet `Journal`, ligne 1 = en-têtes (A→AE) :
@@ -160,6 +163,8 @@ Produit des cotes des sélections, arrondi à 2 décimales, **éditable** (Betcl
 | Stop-loss hebdo / mensuel | perte nette de la période ≥ seuil | Même mécanisme + bandeau permanent sur l'accueil jusqu'à la fin de la période |
 | Budget dépôts | `Σ DEPOT du mois > budgetDepotMensuel` | Alerte à la saisie du dépôt, même mécanisme |
 | Mise > 5 unités | `mise > 5 × unite` | Avertissement orange (non bloquant) |
+
+À la **modification** d'un ticket non freebet, le cadre est revérifié (le ticket lui-même exclu des existants) si la mise augmente, si la journée de jeu change ou si le ticket cesse d'être freebet ; même mécanisme case + motif. Le budget dépôts est aussi revérifié à la modification d'un mouvement (lui-même exclu) ; le drapeau `depassementLimite` du mouvement reflète l'état courant.
 
 Les freebets ne comptent pas dans le plafond soirée ni dans le stop-loss. Le tableau de bord affiche le nombre de dépassements du mois.
 

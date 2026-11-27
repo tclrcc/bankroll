@@ -36,6 +36,11 @@ public class Mouvement {
 
     private String commentaire;
 
+    @Column(nullable = false)
+    private boolean depassementLimite;
+
+    private String motifDepassement;
+
     protected Mouvement() {
     }
 
@@ -44,6 +49,28 @@ public class Mouvement {
         this.type = Objects.requireNonNull(type);
         this.montant = Objects.requireNonNull(montant);
         this.commentaire = commentaire;
+    }
+
+    /** Dépôt au-delà du budget mensuel accepté par Tony (SPEC §6). */
+    public void accepterDepassement(String motif) {
+        if (motif == null || motif.isBlank()) {
+            throw new IllegalArgumentException("Motif de dépassement obligatoire");
+        }
+        this.depassementLimite = true;
+        this.motifDepassement = motif.strip();
+    }
+
+    public void effacerDepassement() {
+        this.depassementLimite = false;
+        this.motifDepassement = null;
+    }
+
+    public boolean isDepassementLimite() {
+        return depassementLimite;
+    }
+
+    public String getMotifDepassement() {
+        return motifDepassement;
     }
 
     public MouvementBankroll versDomaine() {

@@ -94,7 +94,49 @@ class MouvementApiIT extends AbstractApiIT {
                 {"date": "2026-11-20", "type": "DEPOT", "montant": 30, "depassementAccepte": true,
                  "motifDepassement": "recalage du compte"}
                 """).attendu(201);
-        assertThat(accepte.texte("$.commentaire")).contains("recalage du compte");
+        assertThat(accepte.<Boolean>lire("$.depassementLimite")).isTrue();
+        assertThat(accepte.texte("$.motifDepassement")).isEqualTo("recalage du compte");
+        assertThat(accepte.texte("$.commentaire")).as("le motif n'est plus dans le commentaire").isNull();
+        assertThat(get("/mouvements/" + accepte.<Integer>lire("$.id")).<Boolean>lire("$.depassementLimite")).isTrue();
+    }
+
+    @Test
+    void modificationReverifieLeBudgetEnExcluantLeMouvementLuiMeme() {
+        configurer("FIXE", "5.00", ", \"budgetDepotMensuel\": 100");
+        post("/mouvements", mouvement("2026-11-02", "DEPOT", "60")).attendu(201);
+        long id = post("/mouvements", mouvement("2026-11-10", "DEPOT", "30")).attendu(201).<Integer>lire("$.id");
+
+        // 60 + 40 = 100 : pas de dépassement (le mouvement modifié n'est pas compté deux fois)
+        Rep ok = put("/mouvements/" + id, mouvement("2026-11-10", "DEPOT", "40")).attendu(200);
+        assertThat(ok.<Boolean>lire("$.depassementLimite")).isFalse();
+
+        Rep refus = put("/mouvements/" + id, mouvement("2026-11-10", "DEPOT", "50")).problem(409);
+        assertThat(refus.texte("$.depassements[0].type")).isEqualTo("BUDGET_DEPOT");
+        assertThat(refus.montant("$.depassements[0].valeur")).isEqualByComparingTo("110");
+        assertThat(get("/mouvements/" + id).montant("$.montant")).as("refus : rien n'a changé")
+                .isEqualByComparingTo("40");
+
+        Rep accepte = put("/mouvements/" + id, """
+                {"date": "2026-11-10", "type": "DEPOT", "montant": 50, "depassementAccepte": true,
+                 "motifDepassement": "gros match"}
+                """).attendu(200);
+        assertThat(accepte.<Boolean>lire("$.depassementLimite")).isTrue();
+        assertThat(accepte.texte("$.motifDepassement")).isEqualTo("gros match");
+
+        // Revenu sous le budget : le drapeau est effacé.
+        Rep revenu = put("/mouvements/" + id, mouvement("2026-11-10", "DEPOT", "10")).attendu(200);
+        assertThat(revenu.<Boolean>lire("$.depassementLimite")).isFalse();
+        assertThat(revenu.texte("$.motifDepassement")).isNull();
+    }
+
+    @Test
+    void changerDeMoisOuDeTypeSortDuBudget() {
+        configurer("FIXE", "5.00", ", \"budgetDepotMensuel\": 100");
+        post("/mouvements", mouvement("2026-11-02", "DEPOT", "90")).attendu(201);
+        long id = post("/mouvements", mouvement("2026-12-02", "DEPOT", "20")).attendu(201).<Integer>lire("$.id");
+
+        put("/mouvements/" + id, mouvement("2026-11-20", "DEPOT", "20")).problem(409);
+        put("/mouvements/" + id, mouvement("2026-11-20", "RETRAIT", "20")).attendu(200);
     }
 
     @Test

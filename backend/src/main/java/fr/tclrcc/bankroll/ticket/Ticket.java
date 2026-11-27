@@ -119,6 +119,25 @@ public class Ticket {
         selections.add(selection);
     }
 
+    /**
+     * Remplace la liste des sélections : celles absentes de {@code nouvelles} sont supprimées, les nouvelles ajoutées,
+     * et l'ordre (1, 2, 3…) suit celui de la liste. Appeler {@link #recalculer()} ensuite.
+     */
+    public void remplacerSelections(List<Selection> nouvelles) {
+        if (nouvelles.isEmpty()) {
+            throw new IllegalArgumentException("Un ticket a au moins une sélection");
+        }
+        selections.removeIf(s -> !nouvelles.contains(s));
+        for (int i = 0; i < nouvelles.size(); i++) {
+            Selection selection = nouvelles.get(i);
+            if (!selections.contains(selection)) {
+                selections.add(selection);
+            }
+            selection.rattacher(this, i + 1);
+        }
+        selections.sort(java.util.Comparator.comparingInt(Selection::getOrdre));
+    }
+
     /** Recalcule statut (sauf CASH_OUT / ANNULE manuels), gain net, origine et nombre de sélections. */
     public void recalculer() {
         if (selections.isEmpty()) {

@@ -29,6 +29,8 @@ public final class MouvementRequetes {
             @NotNull LocalDate date,
             @NotNull TypeMouvement type,
             @NotNull BigDecimal montant,
-            @Size(max = 500) String commentaire) {
+            @Size(max = 500) String commentaire,
+            boolean depassementAccepte,
+            @Size(max = 500) String motifDepassement) {
     }
 }

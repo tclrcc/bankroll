@@ -17,6 +17,7 @@ import fr.tclrcc.bankroll.bankroll.domaine.TypeMouvement;
 import fr.tclrcc.bankroll.commun.api.RequeteInvalideException;
 import fr.tclrcc.bankroll.commun.api.RessourceIntrouvableException;
 import fr.tclrcc.bankroll.commun.domaine.Montants;
+import fr.tclrcc.bankroll.parametres.Parametres;
 import fr.tclrcc.bankroll.parametres.ParametresRepository;
 
 @Service
@@ -49,27 +50,13 @@ class MouvementService {
     @Transactional
     MouvementDto creer(MouvementRequetes.Creation requete) {
         MouvementBankroll domaine = valider(requete.type(), requete.date(), requete.montant());
-        String commentaire = requete.commentaire();
-        if (requete.type() == TypeMouvement.DEPOT) {
-            LimitesMise limites = parametres.charger().map(p -> p.limites()).orElse(LimitesMise.AUCUNE);
-            List<MouvementBankroll> existants = repository.findAll().stream().map(Mouvement::versDomaine).toList();
-            List<Depassement> depassements = CadreDeMise.verifierDepot(limites, domaine.date(), domaine.montant(),
-                    existants);
-            switch (CadreDeMise.decider(depassements, requete.depassementAccepte(), requete.motifDepassement())) {
-                case Decision.Refusee refusee -> throw new DepassementRefuseException(refusee.bloquants());
-                case Decision.Autorisee autorisee -> {
-                    if (autorisee.depassementLimite()) {
-                        // Le mouvement n'a pas de champ dédié : le motif est conservé dans le commentaire.
-                        String motif = "Dépassement du budget dépôts : " + autorisee.motif();
-                        commentaire = commentaire == null || commentaire.isBlank() ? motif : commentaire + " — " + motif;
-                    }
-                }
-            }
-        }
-        return MouvementDto.de(repository.save(new Mouvement(domaine.date(), domaine.type(), domaine.montant(),
-                commentaire)));
+        Mouvement mouvement = new Mouvement(domaine.date(), domaine.type(), domaine.montant(),
+                requete.commentaire());
+        appliquerBudget(mouvement, null, requete.depassementAccepte(), requete.motifDepassement());
+        return MouvementDto.de(repository.save(mouvement));
     }
 
+    /** Le budget dépôts est revérifié, en excluant le mouvement lui-même des existants. */
     @Transactional
     MouvementDto modifier(Long id, MouvementRequetes.Modification requete) {
         Mouvement mouvement = charger(id);
@@ -78,7 +65,34 @@ class MouvementService {
         mouvement.setType(domaine.type());
         mouvement.setMontant(domaine.montant());
         mouvement.setCommentaire(requete.commentaire());
+        appliquerBudget(mouvement, id, requete.depassementAccepte(), requete.motifDepassement());
         return MouvementDto.de(repository.saveAndFlush(mouvement));
+    }
+
+    /**
+     * Budget dépôts (SPEC §6) : 409 sans « Je dépasse volontairement ma limite » + motif. Le drapeau reflète l'état
+     * courant : effacé si le mouvement ne dépasse plus (ou n'est plus un dépôt).
+     */
+    private void appliquerBudget(Mouvement mouvement, Long idExclu, boolean accepte, String motif) {
+        mouvement.effacerDepassement();
+        if (mouvement.getType() != TypeMouvement.DEPOT) {
+            return;
+        }
+        LimitesMise limites = parametres.charger().map(Parametres::limites).orElse(LimitesMise.AUCUNE);
+        List<MouvementBankroll> existants = repository.findAll().stream()
+                .filter(m -> !m.getId().equals(idExclu))
+                .map(Mouvement::versDomaine)
+                .toList();
+        List<Depassement> depassements = CadreDeMise.verifierDepot(limites, mouvement.getDate(),
+                mouvement.getMontant(), existants);
+        switch (CadreDeMise.decider(depassements, accepte, motif)) {
+            case Decision.Refusee refusee -> throw new DepassementRefuseException(refusee.bloquants());
+            case Decision.Autorisee autorisee -> {
+                if (autorisee.depassementLimite()) {
+                    mouvement.accepterDepassement(autorisee.motif());
+                }
+            }
+        }
     }
 
     @Transactional

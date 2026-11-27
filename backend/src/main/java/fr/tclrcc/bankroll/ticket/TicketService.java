@@ -5,7 +5,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -24,6 +27,7 @@ import fr.tclrcc.bankroll.commun.api.PageDto;
 import fr.tclrcc.bankroll.commun.api.RequeteInvalideException;
 import fr.tclrcc.bankroll.commun.api.RessourceIntrouvableException;
 import fr.tclrcc.bankroll.commun.domaine.JourneeDeJeu;
+import fr.tclrcc.bankroll.commun.domaine.Montants;
 import fr.tclrcc.bankroll.parametres.Parametres;
 import fr.tclrcc.bankroll.parametres.ParametresService;
 import fr.tclrcc.bankroll.proposition.Proposition;
@@ -100,21 +104,83 @@ class TicketService {
         return PageDto.de(tickets.findAll(filtre.specification(), pageable), TicketDto::de);
     }
 
-    /** Modifie les champs du ticket ; la journée de jeu, le statut et le gain net sont recalculés. */
+    /**
+     * Modifie le ticket et, si elles sont fournies, ses sélections ; journée de jeu, statut, gain net et origine sont
+     * recalculés. Le cadre de mise est revérifié quand la mise augmente, que la journée de jeu change ou que le
+     * ticket cesse d'être freebet (SPEC §6), le ticket lui-même exclu des existants.
+     */
     @Transactional
     TicketDto modifier(Long id, TicketRequetes.Modification requete) {
         Ticket ticket = charger(id);
+        CategorieTicket categorie = categories.findById(requete.categorieId()).orElseThrow(
+                () -> new RequeteInvalideException("Catégorie " + requete.categorieId() + " inconnue."));
+
+        // Vérification avant toute mutation : les lectures du contrôle ne doivent pas voir un état intermédiaire.
+        Decision.Autorisee decision = null;
+        LocalDate nouvelleJournee = JourneeDeJeu.de(requete.datePose());
+        BigDecimal nouvelleMise = Montants.euros(requete.mise());
+        boolean recontrole = !requete.freebet() && (ticket.isFreebet()
+                || nouvelleMise.compareTo(ticket.getMise()) > 0
+                || !nouvelleJournee.equals(ticket.getJourneeJeu()));
+        Parametres p = recontrole ? parametres.charger().orElse(null) : null;
+        if (p != null) {
+            List<Depassement> depassements = CadreDeMise.verifierTicket(p.limites(), bankroll.unite(p, nouvelleJournee),
+                    new NouvelleMise(nouvelleJournee, nouvelleMise, false), bankroll.ticketsDomaineSauf(id));
+            switch (CadreDeMise.decider(depassements, requete.depassementAccepte(), requete.motifDepassement())) {
+                case Decision.Refusee refusee -> throw new DepassementRefuseException(refusee.bloquants());
+                case Decision.Autorisee autorisee -> decision = autorisee;
+            }
+        }
+
         ticket.setDatePose(requete.datePose());
-        ticket.setCategorie(categories.findById(requete.categorieId()).orElseThrow(
-                () -> new RequeteInvalideException("Catégorie " + requete.categorieId() + " inconnue.")));
+        ticket.setCategorie(categorie);
         ticket.setMise(requete.mise());
         ticket.setFreebet(requete.freebet());
         ticket.setCoteFinale(requete.coteFinale());
         ticket.setBoost(requete.boost());
         ticket.setRessenti(requete.ressenti());
         ticket.setNote(requete.note());
+        if (decision != null && decision.depassementLimite()) {
+            ticket.accepterDepassement(decision.motif());
+        }
+        if (requete.selections() != null) {
+            ticket.remplacerSelections(selectionsModifiees(ticket, requete.selections()));
+        }
         ticket.recalculer();
         return TicketDto.de(tickets.saveAndFlush(ticket));
+    }
+
+    private List<Selection> selectionsModifiees(Ticket ticket, List<TicketRequetes.SelectionModifiee> demandees) {
+        Map<Long, Selection> existantes = new HashMap<>();
+        ticket.getSelections().forEach(s -> existantes.put(s.getId(), s));
+        List<Selection> resultat = new ArrayList<>();
+        for (TicketRequetes.SelectionModifiee m : demandees) {
+            if (m.id() == null) {
+                resultat.add(nouvelleSelection(m.propositionId(), m.sport(), m.competition(), m.match(), m.marche(),
+                        m.choix(), m.cote(), m.famille(), m.dateMatch()));
+                continue;
+            }
+            Selection selection = existantes.get(m.id());
+            if (selection == null) {
+                throw new RequeteInvalideException("La sélection " + m.id() + " n'appartient pas au ticket.");
+            }
+            if (m.propositionId() != null
+                    && (selection.getProposition() == null || !m.propositionId().equals(selection.getProposition().getId()))) {
+                throw new RequeteInvalideException("Le lien à une proposition ne se change pas : supprime la sélection "
+                        + m.id() + " et ajoute-en une nouvelle.");
+            }
+            selection.corriger(m.sport(), m.competition(), blancEnNull(m.match()), blancEnNull(m.marche()),
+                    blancEnNull(m.choix()), m.cote(), m.famille(), m.dateMatch());
+            resultat.add(selection);
+        }
+        if (new HashSet<>(resultat).size() != resultat.size()) {
+            throw new RequeteInvalideException("Une sélection est listée plusieurs fois.");
+        }
+        return resultat;
+    }
+
+    private static String blancEnNull(String texte) {
+        return texte == null || texte.isBlank() ? null : texte.strip();
     }
 
     @Transactional
@@ -190,39 +256,49 @@ class TicketService {
     }
 
     private Selection construireSelection(TicketRequetes.Selection s) {
+        return nouvelleSelection(s.propositionId(), s.sport(), s.competition(), s.match(), s.marche(), s.choix(),
+                s.cote(), s.famille(), s.dateMatch());
+    }
+
+    /**
+     * Sélection liée (snapshot de la proposition, SPEC §4.4) ou perso. Si la proposition est déjà G/P/R, le résultat
+     * est reporté tout de suite avec {@code resultatImporte = true} (SPEC §7).
+     */
+    private Selection nouvelleSelection(Long propositionId, String sport, String competition, String match,
+            String marche, String choix, BigDecimal cote, String famille, Instant dateMatch) {
         Selection selection;
-        if (s.propositionId() != null) {
-            Proposition proposition = propositions.findById(s.propositionId()).orElseThrow(
-                    () -> new RequeteInvalideException("Proposition " + s.propositionId() + " inconnue."));
-            BigDecimal cote = s.cote() != null ? s.cote() : proposition.getCote();
-            if (cote == null) {
+        if (propositionId != null) {
+            Proposition proposition = propositions.findById(propositionId).orElseThrow(
+                    () -> new RequeteInvalideException("Proposition " + propositionId + " inconnue."));
+            BigDecimal coteRetenue = cote != null ? cote : proposition.getCote();
+            if (coteRetenue == null) {
                 throw new RequeteInvalideException(
-                        "La proposition " + s.propositionId() + " n'a pas de cote : renseigne la cote.");
+                        "La proposition " + propositionId + " n'a pas de cote : renseigne la cote.");
             }
-            selection = Selection.depuisProposition(proposition, cote);
+            selection = Selection.depuisProposition(proposition, coteRetenue);
+            selection.appliquerResultatImporte(proposition.getResultat());
         } else {
             List<String> manquants = new ArrayList<>();
-            if (vide(s.match())) {
+            if (vide(match)) {
                 manquants.add("match");
             }
-            if (vide(s.marche())) {
+            if (vide(marche)) {
                 manquants.add("marche");
             }
-            if (vide(s.choix())) {
+            if (vide(choix)) {
                 manquants.add("choix");
             }
-            if (s.cote() == null) {
+            if (cote == null) {
                 manquants.add("cote");
             }
             if (!manquants.isEmpty()) {
                 throw new RequeteInvalideException(
                         "Sélection perso : champs requis manquants : " + String.join(", ", manquants) + ".");
             }
-            selection = new Selection(s.sport(), s.competition(), s.match().strip(), s.marche().strip(),
-                    s.choix().strip(), s.cote());
-            selection.setFamille(s.famille());
+            selection = new Selection(sport, competition, match.strip(), marche.strip(), choix.strip(), cote);
+            selection.setFamille(famille);
         }
-        selection.setDateMatch(s.dateMatch());
+        selection.setDateMatch(dateMatch);
         return selection;
     }
 

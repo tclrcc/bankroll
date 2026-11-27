@@ -102,6 +102,35 @@ public class Selection {
         this.ordre = ordre;
     }
 
+    /** Corrige les champs saisis ; les valeurs null laissent le champ inchangé. Le lien à la proposition reste. */
+    public void corriger(String sport, String competition, String match, String marche, String choix,
+            BigDecimal cote, String famille, Instant dateMatch) {
+        if (sport != null) {
+            this.sport = sport;
+        }
+        if (competition != null) {
+            this.competition = competition;
+        }
+        if (match != null) {
+            this.match = match;
+        }
+        if (marche != null) {
+            this.marche = marche;
+        }
+        if (choix != null) {
+            this.choix = choix;
+        }
+        if (cote != null) {
+            this.cote = Montants.cote(cote);
+        }
+        if (famille != null) {
+            this.famille = famille;
+        }
+        if (dateMatch != null) {
+            this.dateMatch = dateMatch;
+        }
+    }
+
     public boolean estLiee() {
         return proposition != null;
     }

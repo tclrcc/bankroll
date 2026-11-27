@@ -1,5 +1,7 @@
 package fr.tclrcc.bankroll.parametres;
 
+import java.util.Optional;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +24,11 @@ public class ParametresService {
         return repository.charger()
                 .<ParametresReponse>map(ParametresReponse.Configures::de)
                 .orElseGet(ParametresReponse.NonConfigures::new);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Parametres> charger() {
+        return repository.charger();
     }
 
     /** Paramètres enregistrés, ou 409 {@code parametres-non-configures}. */

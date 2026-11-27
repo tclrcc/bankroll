@@ -56,7 +56,29 @@ public final class TicketRequetes {
             @NotEmpty List<@NotNull @Valid Selection> selections) {
     }
 
-    /** Champs du ticket modifiables (les sélections se règlent une à une). */
+    /**
+     * Sélection d'une modification : {@code id} d'une sélection existante du ticket (champs null = inchangés), ou
+     * absent pour en ajouter une (mêmes règles qu'à la création).
+     */
+    public record SelectionModifiee(
+            Long id,
+            Long propositionId,
+            @Size(max = 100) String sport,
+            @Size(max = 200) String competition,
+            @Size(max = 200) String match,
+            @Size(max = 200) String marche,
+            @Size(max = 200) String choix,
+            @DecimalMin("1.01") BigDecimal cote,
+            @Size(max = 100) String famille,
+            Instant dateMatch) {
+    }
+
+    /**
+     * Modification d'un ticket. {@code selections} absent : sélections inchangées ; présent : c'est la liste complète
+     * dans le nouvel ordre (une sélection existante non listée est supprimée, au moins une).
+     * Si la mise augmente ou si la journée de jeu change sur un ticket non freebet, le cadre de mise est revérifié
+     * (le ticket lui-même exclu) : même mécanisme {@code depassementAccepte} + {@code motifDepassement}.
+     */
     public record Modification(
             @NotNull Instant datePose,
             @NotNull Long categorieId,
@@ -65,7 +87,10 @@ public final class TicketRequetes {
             @NotNull @DecimalMin("1.01") BigDecimal coteFinale,
             boolean boost,
             Ressenti ressenti,
-            String note) {
+            String note,
+            boolean depassementAccepte,
+            @Size(max = 500) String motifDepassement,
+            @Size(min = 1) List<@NotNull @Valid SelectionModifiee> selections) {
     }
 
     public record Resultat(@NotNull ResultatSelection resultat) {
