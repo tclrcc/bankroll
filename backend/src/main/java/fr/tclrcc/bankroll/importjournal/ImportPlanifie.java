@@ -2,6 +2,7 @@ package fr.tclrcc.bankroll.importjournal;
 
 import java.time.Clock;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +38,9 @@ class ImportPlanifie {
 
     @Scheduled(cron = "${app.journal.sync.cron}", zone = "Europe/Paris")
     void lancer() {
-        LocalTime heure = LocalTime.ofInstant(horloge.instant(), Fuseau.PARIS);
+        // Le cron se déclenche quelques ms après l'heure pile (01:00:00.003) : on compare à la minute, sinon la borne
+        // de fin (incluse) serait toujours manquée.
+        LocalTime heure = LocalTime.ofInstant(horloge.instant(), Fuseau.PARIS).truncatedTo(ChronoUnit.MINUTES);
         if (!proprietes.sync().fenetre().contient(heure)) {
             return;
         }

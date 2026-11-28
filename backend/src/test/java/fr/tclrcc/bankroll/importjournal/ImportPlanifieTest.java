@@ -49,6 +49,15 @@ class ImportPlanifieTest {
     }
 
     @Test
+    void laBorneDeFinEstIncluseMemeSiLeCronPartQuelquesMillisecondesApres() {
+        when(service.configurationManquante()).thenReturn(Optional.empty());
+
+        a("00:00:00.003").lancer();   // 01:00:00.003, comme le cron réel
+
+        verify(service).importer(Declencheur.PLANIFIE);
+    }
+
+    @Test
     void horsFenetreRienNePart() {
         a("00:30:00").lancer();   // 01:30
         a("04:00:00").lancer();   // 05:00
