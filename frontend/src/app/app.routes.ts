@@ -34,5 +34,11 @@ export const routes: Routes = [
     canActivate: [authGuard, configureGuard],
     loadComponent: () => import('./a-regler/a-regler').then((m) => m.ARegler),
   },
+  {
+    path: 'mouvements',
+    title: 'Mouvements · Bankroll',
+    canActivate: [authGuard, configureGuard],
+    loadComponent: () => import('./mouvements/mouvements').then((m) => m.Mouvements),
+  },
   { path: '**', redirectTo: '' },
 ];

@@ -92,23 +92,30 @@ describe('Paramètres (premier lancement)', () => {
     expect(http.expectOne('api/parametres').request.body).toMatchObject({ modeUnite: 'POURCENTAGE', valeurUnite: 2 });
   });
 
-  it('conserve les limites déjà enregistrées quand on modifie les paramètres', async () => {
-    await ouvrir({
-      configure: true,
-      capitalInitial: 200,
-      dateDebut: '2026-11-01',
-      modeUnite: 'FIXE',
-      valeurUnite: 5,
-      budgetDepotMensuel: 100,
-      plafondSoiree: 30,
-      stopLossMensuel: 80,
-      stopLossHebdo: 40,
-    });
+  const CONFIGURE = {
+    configure: true,
+    capitalInitial: 200,
+    dateDebut: '2026-11-01',
+    modeUnite: 'FIXE',
+    valeurUnite: 5,
+    budgetDepotMensuel: 100,
+    plafondSoiree: 30,
+    stopLossMensuel: 80,
+    stopLossHebdo: 40,
+  };
+  const submit = () => racine().querySelector<HTMLButtonElement>('button[type=submit]')!;
+
+  it('affiche les limites enregistrées et les renvoie telles quelles quand on modifie l’unité', async () => {
+    await ouvrir(CONFIGURE);
     expect(racine().textContent).not.toContain('Bienvenue');
     expect(champ('capitalInitial').value).toBe('200');
+    expect(champ('budgetDepotMensuel').value).toBe('100');
+    expect(champ('plafondSoiree').value).toBe('30');
+    expect(champ('stopLossHebdo').value).toBe('40');
+    expect(champ('stopLossMensuel').value).toBe('80');
 
     saisir(champ('valeurUnite'), '6');
-    racine().querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    submit().click();
     expect(http.expectOne('api/parametres').request.body).toMatchObject({
       valeurUnite: 6,
       budgetDepotMensuel: 100,
@@ -116,6 +123,67 @@ describe('Paramètres (premier lancement)', () => {
       stopLossMensuel: 80,
       stopLossHebdo: 40,
     });
+  });
+
+  it('enregistre budget dépôts, plafond soirée et stop-loss hebdo / mensuel saisis à la française', async () => {
+    await ouvrir({ configure: false });
+    saisir(champ('capitalInitial'), '200');
+    saisir(champ('valeurUnite'), '5');
+    saisir(champ('budgetDepotMensuel'), '150,50');
+    saisir(champ('plafondSoiree'), '30');
+    saisir(champ('stopLossHebdo'), '40');
+    saisir(champ('stopLossMensuel'), '1 000');
+    submit().click();
+
+    expect(http.expectOne({ method: 'PUT', url: 'api/parametres' }).request.body).toMatchObject({
+      budgetDepotMensuel: 150.5,
+      plafondSoiree: 30,
+      stopLossHebdo: 40,
+      stopLossMensuel: 1000,
+    });
+  });
+
+  it('retire une limite en vidant son champ (null envoyé au serveur)', async () => {
+    await ouvrir(CONFIGURE);
+    saisir(champ('plafondSoiree'), '');
+    saisir(champ('stopLossMensuel'), '   ');
+    submit().click();
+
+    const corps = http.expectOne('api/parametres').request.body;
+    expect(corps.plafondSoiree).toBeNull();
+    expect(corps.stopLossMensuel).toBeNull();
+    expect(corps.budgetDepotMensuel).toBe(100);
+    expect(corps.stopLossHebdo).toBe(40);
+  });
+
+  it('refuse une limite nulle, négative ou non numérique sans bloquer les limites vides', async () => {
+    await ouvrir({ configure: false });
+    saisir(champ('capitalInitial'), '200');
+    saisir(champ('valeurUnite'), '5');
+    expect(submit().disabled).toBe(false); // toutes les limites sont facultatives
+
+    for (const invalide of ['0', '-5', 'abc']) {
+      saisir(champ('stopLossHebdo'), invalide);
+      expect(submit().disabled, `stop-loss « ${invalide} »`).toBe(true);
+      expect(racine().textContent).toContain('Montant positif, ou vide.');
+    }
+    saisir(champ('stopLossHebdo'), '');
+    expect(submit().disabled).toBe(false);
+
+    saisir(champ('plafondSoiree'), '0');
+    expect(submit().disabled).toBe(true);
+    saisir(champ('plafondSoiree'), '25');
+    saisir(champ('budgetDepotMensuel'), '-1');
+    expect(submit().disabled).toBe(true);
+  });
+
+  it('précise que les freebets ne comptent ni dans le plafond ni dans les stop-loss', async () => {
+    await ouvrir({ configure: false });
+
+    expect(racine().textContent).toContain('Les freebets ne comptent ni dans le plafond ni dans les stop-loss');
+    for (const libelle of ['Budget dépôts par mois', 'Plafond de mises par soirée', 'Stop-loss hebdomadaire', 'Stop-loss mensuel']) {
+      expect(racine().textContent, libelle).toContain(libelle);
+    }
   });
 
   it('affiche l’erreur de validation du serveur', async () => {

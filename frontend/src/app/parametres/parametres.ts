@@ -3,9 +3,9 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { Api, ModeUnite, ParametresConfigures, ParametresRequete, problemeDe } from '../core/api';
+import { Api, ModeUnite, ParametresRequete, problemeDe } from '../core/api';
 import { Configuration } from '../core/configuration';
-import { lireDecimal, versSaisie } from '../core/format';
+import { aujourdhuiParis, lireDecimal, versSaisie } from '../core/format';
 
 function decimalPositif(control: AbstractControl<string>): ValidationErrors | null {
   const v = lireDecimal(control.value);
@@ -17,7 +17,23 @@ function decimalPositifOuNul(control: AbstractControl<string>): ValidationErrors
   return v !== null && v >= 0 ? null : { decimalPositifOuNul: true };
 }
 
-/** Paramètres minimaux du lot 5 (SPEC §4.1) : capital, date de début, unité. Limites et catégories : lot 6. */
+/** Limite facultative : vide = non appliquée, sinon un montant strictement positif. */
+function decimalPositifOuVide(control: AbstractControl<string>): ValidationErrors | null {
+  if ((control.value ?? '').trim() === '') {
+    return null;
+  }
+  return decimalPositif(control);
+}
+
+/** Saisie facultative → montant, ou null si le champ est vide (limite retirée). */
+function limite(saisie: string): number | null {
+  return saisie.trim() === '' ? null : lireDecimal(saisie);
+}
+
+/**
+ * Paramètres (SPEC §4.1) : capital, date de début, unité, puis le cadre de mise (SPEC §6) : budget dépôts,
+ * plafond soirée, stop-loss hebdo et mensuel. Catégories et état de l'import : lot suivant.
+ */
 @Component({
   selector: 'app-parametres',
   imports: [ReactiveFormsModule, RouterLink],
@@ -29,14 +45,15 @@ export class Parametres implements OnInit {
   private readonly configuration = inject(Configuration);
   private readonly router = inject(Router);
 
-  /** Limites déjà enregistrées, conservées telles quelles à l'enregistrement (cet écran ne les édite pas). */
-  private existants: ParametresConfigures | null = null;
-
   protected readonly form = inject(NonNullableFormBuilder).group({
     capitalInitial: ['', [Validators.required, decimalPositifOuNul]],
-    dateDebut: [aujourdhui(), Validators.required],
+    dateDebut: [aujourdhuiParis(), Validators.required],
     modeUnite: ['FIXE' as ModeUnite],
     valeurUnite: ['', [Validators.required, decimalPositif]],
+    budgetDepotMensuel: ['', decimalPositifOuVide],
+    plafondSoiree: ['', decimalPositifOuVide],
+    stopLossHebdo: ['', decimalPositifOuVide],
+    stopLossMensuel: ['', decimalPositifOuVide],
   });
   protected readonly chargement = signal(true);
   protected readonly premierLancement = signal(true);
@@ -47,13 +64,16 @@ export class Parametres implements OnInit {
     this.api.parametres().subscribe({
       next: (p) => {
         if (p.configure) {
-          this.existants = p;
           this.premierLancement.set(false);
           this.form.setValue({
             capitalInitial: versSaisie(p.capitalInitial),
             dateDebut: p.dateDebut,
             modeUnite: p.modeUnite,
             valeurUnite: versSaisie(p.valeurUnite),
+            budgetDepotMensuel: p.budgetDepotMensuel === null ? '' : versSaisie(p.budgetDepotMensuel),
+            plafondSoiree: p.plafondSoiree === null ? '' : versSaisie(p.plafondSoiree),
+            stopLossHebdo: p.stopLossHebdo === null ? '' : versSaisie(p.stopLossHebdo),
+            stopLossMensuel: p.stopLossMensuel === null ? '' : versSaisie(p.stopLossMensuel),
           });
         }
         this.chargement.set(false);
@@ -80,10 +100,10 @@ export class Parametres implements OnInit {
       dateDebut: v.dateDebut,
       modeUnite: v.modeUnite,
       valeurUnite: lireDecimal(v.valeurUnite)!,
-      budgetDepotMensuel: this.existants?.budgetDepotMensuel ?? null,
-      plafondSoiree: this.existants?.plafondSoiree ?? null,
-      stopLossMensuel: this.existants?.stopLossMensuel ?? null,
-      stopLossHebdo: this.existants?.stopLossHebdo ?? null,
+      budgetDepotMensuel: limite(v.budgetDepotMensuel),
+      plafondSoiree: limite(v.plafondSoiree),
+      stopLossMensuel: limite(v.stopLossMensuel),
+      stopLossHebdo: limite(v.stopLossHebdo),
     };
     this.enCours.set(true);
     this.erreur.set(null);
@@ -103,9 +123,4 @@ export class Parametres implements OnInit {
       },
     });
   }
-}
-
-/** Date du jour au format AAAA-MM-JJ, fuseau Europe/Paris. */
-function aujourdhui(): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date());
 }

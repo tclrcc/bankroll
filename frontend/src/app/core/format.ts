@@ -57,6 +57,19 @@ export function lireDecimal(saisie: string | number | null | undefined): number 
   return Number(propre);
 }
 
+/** Comme {@link lireDecimal} mais accepte un signe (`-5`, `−5`, `+5,50`) : ajustements de bankroll. */
+export function lireMontantSigne(saisie: string | null | undefined): number | null {
+  const propre = (saisie ?? '').trim();
+  const negatif = /^[-−–]/.test(propre);
+  const valeur = lireDecimal(propre.replace(/^[-−–+]\s*/, ''));
+  return valeur === null ? null : negatif ? -valeur : valeur;
+}
+
+/** Date du jour au format AAAA-MM-JJ, fuseau Europe/Paris. */
+export function aujourdhuiParis(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date());
+}
+
 /** Nombre → valeur de champ de saisie : `4,62` (virgule, sans séparateur de milliers). */
 export function versSaisie(valeur: number): string {
   return String(valeur).replace('.', ',');

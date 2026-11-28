@@ -49,6 +49,43 @@
         }
       </label>
 
+      <fieldset class="champ limites">
+        <legend>Cadre de mise</legend>
+        <p class="aide">Laissez un champ vide pour ne pas appliquer la limite. Les freebets ne comptent ni dans le plafond ni dans les stop-loss.</p>
+
+        <label class="champ">
+          <span>Budget dépôts par mois (€)</span>
+          <input formControlName="budgetDepotMensuel" inputmode="decimal" autocomplete="off" placeholder="Aucun" />
+          @if (form.controls.budgetDepotMensuel.invalid) {
+            <small class="erreur">Montant positif, ou vide.</small>
+          }
+        </label>
+
+        <label class="champ">
+          <span>Plafond de mises par soirée (€)</span>
+          <input formControlName="plafondSoiree" inputmode="decimal" autocomplete="off" placeholder="Aucun" />
+          @if (form.controls.plafondSoiree.invalid) {
+            <small class="erreur">Montant positif, ou vide.</small>
+          }
+        </label>
+
+        <label class="champ">
+          <span>Stop-loss hebdomadaire (€ de perte nette)</span>
+          <input formControlName="stopLossHebdo" inputmode="decimal" autocomplete="off" placeholder="Aucun" />
+          @if (form.controls.stopLossHebdo.invalid) {
+            <small class="erreur">Montant positif, ou vide.</small>
+          }
+        </label>
+
+        <label class="champ">
+          <span>Stop-loss mensuel (€ de perte nette)</span>
+          <input formControlName="stopLossMensuel" inputmode="decimal" autocomplete="off" placeholder="Aucun" />
+          @if (form.controls.stopLossMensuel.invalid) {
+            <small class="erreur">Montant positif, ou vide.</small>
+          }
+        </label>
+      </fieldset>
+
       @if (erreur(); as message) {
         <p class="bandeau danger" role="alert">{{ message }}</p>
       }

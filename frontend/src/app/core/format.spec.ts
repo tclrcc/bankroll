@@ -1,5 +1,5 @@
 import { norm } from '../testing/fixtures';
-import { classeGain, formatCote, formatDateHeure, formatEuros, formatJour, lireDecimal, versSaisie } from './format';
+import { classeGain, formatCote, formatDateHeure, formatEuros, formatJour, lireDecimal, lireMontantSigne, versSaisie } from './format';
 
 describe('format français', () => {
   it('formate les montants à la française', () => {
@@ -45,5 +45,17 @@ describe('format français', () => {
   it('remet un nombre en saisie à la française', () => {
     expect(versSaisie(4.62)).toBe('4,62');
     expect(versSaisie(5)).toBe('5');
+  });
+
+  it('lit un montant signé (ajustements) avec virgule, signe moins typographique ou plus', () => {
+    expect(lireMontantSigne('-5,50')).toBe(-5.5);
+    expect(lireMontantSigne('−12')).toBe(-12);
+    expect(lireMontantSigne('+3')).toBe(3);
+    expect(lireMontantSigne('7,25')).toBe(7.25);
+    expect(lireMontantSigne('- 1 000,5')).toBe(-1000.5);
+    expect(lireMontantSigne('')).toBeNull();
+    expect(lireMontantSigne('-')).toBeNull();
+    expect(lireMontantSigne('abc')).toBeNull();
+    expect(lireMontantSigne('--5')).toBeNull();
   });
 });

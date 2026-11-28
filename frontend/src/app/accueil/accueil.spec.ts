@@ -88,6 +88,50 @@ describe('Accueil', () => {
     expect(norm(racine().querySelector('.bandeau.avertissement')?.textContent)).toContain('2 dépassements de limite ce mois-ci');
   });
 
+  it('affiche un bandeau permanent par stop-loss atteint, avec la fin de la période', async () => {
+    await charger({
+      alertes: [
+        { depassement: { type: 'STOP_LOSS_HEBDO', bloquant: true, seuil: 40, valeur: 40 }, jusquau: '2026-11-29' },
+        { depassement: { type: 'STOP_LOSS_MENSUEL', bloquant: true, seuil: 80, valeur: 95.5 }, jusquau: '2026-11-30' },
+      ],
+    });
+
+    const bandeaux = [...racine().querySelectorAll('.bandeau.danger')].map((b) => norm(b.textContent));
+    expect(bandeaux).toHaveLength(2);
+    expect(bandeaux[0]).toContain('Stop-loss hebdomadaire atteint : perte nette de 40,00 € (seuil 40,00 €)');
+    expect(bandeaux[0]).toContain("Jusqu'au 29 nov.");
+    expect(bandeaux[1]).toContain('Stop-loss mensuel atteint : perte nette de 95,50 € (seuil 80,00 €)');
+    expect(bandeaux[1]).toContain("Jusqu'au 30 nov.");
+    expect(racine().querySelectorAll('.bandeau.danger[role=alert]')).toHaveLength(2);
+  });
+
+  it('place les bandeaux de stop-loss avant les cartes, et les garde tant que le résumé les renvoie', async () => {
+    await charger({
+      alertes: [{ depassement: { type: 'STOP_LOSS_MENSUEL', bloquant: true, seuil: 80, valeur: 80 }, jusquau: '2026-11-30' }],
+    });
+    const main = racine().querySelector('main')!;
+    expect(main.querySelector('.bandeau.danger')).toBe(main.firstElementChild);
+
+    // Rechargement du résumé (retour sur l'écran) : la période est finie, le bandeau disparaît.
+    (fixture.componentInstance as unknown as { resume: { reload(): void } }).resume.reload();
+    TestBed.tick();
+    http.expectOne('api/bankroll/resume').flush(resume({ alertes: [] }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(racine().querySelector('.bandeau.danger')).toBeNull();
+  });
+
+  it('accorde le compteur de dépassements au singulier et le masque à zéro', async () => {
+    await charger({ depassementsDuMois: 1 });
+    expect(norm(racine().querySelector('.bandeau.avertissement')?.textContent)).toBe('1 dépassement de limite ce mois-ci.');
+  });
+
+  it('donne accès à l’écran Mouvements', async () => {
+    await charger();
+    const lien = [...racine().querySelectorAll<HTMLAnchorElement>('a')].find((a) => norm(a.textContent) === 'Mouvements');
+    expect(lien?.getAttribute('href')).toBe('/mouvements');
+  });
+
   it('n’affiche aucun bandeau sans alerte', async () => {
     await charger();
     expect(racine().querySelector('.bandeau')).toBeNull();

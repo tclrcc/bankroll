@@ -3,3 +3,23 @@
   flex-direction: column;
   gap: 1rem;
 }
+
+.limites {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  legend {
+    padding: 0;
+    font-weight: 700;
+  }
+
+  .aide {
+    margin: 0;
+    color: var(--texte-doux);
+    font-size: 0.9rem;
+  }
+}

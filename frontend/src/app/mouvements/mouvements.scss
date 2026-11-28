@@ -1,0 +1,101 @@
+.formulaire {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+}
+
+.cache {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gros {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.bloc-depassement p {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+
+  .bouton:first-child {
+    flex: 1;
+  }
+}
+
+.titre-liste {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.vide {
+  color: var(--texte-doux);
+}
+
+.liste {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mouvement {
+  &.en-edition {
+    border-color: var(--accent);
+  }
+}
+
+.mouvement-tete {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  small {
+    display: block;
+    color: var(--texte-doux);
+  }
+}
+
+.montant {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.badge.alerte {
+  background: color-mix(in srgb, var(--avertissement) 30%, var(--surface-2));
+}
+
+.motif {
+  margin: 0.4rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.92rem;
+}
+
+.actions-ligne {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.4rem;
+}
+
+.danger {
+  border-color: var(--negatif);
+}
+
+.puce {
+  display: inline-flex;
+  align-items: center;
+}

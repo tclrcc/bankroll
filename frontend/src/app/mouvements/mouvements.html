@@ -1,0 +1,113 @@
+<header class="entete">
+  <a routerLink="/" class="retour" aria-label="Retour à l'accueil">←</a>
+  <h1>Mouvements</h1>
+</header>
+
+<main class="contenu">
+  <form class="carte formulaire" [formGroup]="form" (ngSubmit)="enregistrer()" novalidate>
+    <h2>{{ edition() === null ? 'Nouveau mouvement' : 'Modifier le mouvement' }}</h2>
+
+    <div class="champ">
+      <span>Type</span>
+      <div class="puces" role="radiogroup" aria-label="Type de mouvement">
+        @for (t of types; track t.valeur) {
+          <label class="puce" [class.actif]="form.controls.type.value === t.valeur">
+            <input type="radio" formControlName="type" [value]="t.valeur" class="cache" />
+            {{ t.libelle }}
+          </label>
+        }
+      </div>
+    </div>
+
+    <label class="champ">
+      <span>Date</span>
+      <input formControlName="date" type="date" />
+    </label>
+
+    <label class="champ">
+      <span>Montant (€)@if (estAjustement()) { <small> — négatif pour retirer</small> }</span>
+      <input formControlName="montant" inputmode="decimal" autocomplete="off" class="gros" placeholder="50" />
+      @if (form.controls.montant.touched && form.invalid) {
+        <small class="erreur">{{ estAjustement() ? 'Montant non nul requis.' : 'Montant strictement positif requis.' }}</small>
+      }
+    </label>
+
+    <label class="champ">
+      <span>Commentaire</span>
+      <input formControlName="commentaire" autocomplete="off" maxlength="500" />
+    </label>
+
+    @if (depassements().length > 0) {
+      <section class="bandeau danger bloc-depassement" role="alert">
+        @for (d of depassements(); track d.type) {
+          <p>{{ libelleDepassement(d) }}</p>
+        }
+        <label class="case">
+          <input type="checkbox" formControlName="depassementAccepte" />
+          <span>Je dépasse volontairement ma limite</span>
+        </label>
+        @if (form.controls.depassementAccepte.value) {
+          <label class="champ">
+            <span>Motif (obligatoire)</span>
+            <textarea formControlName="motifDepassement" rows="2" maxlength="500"></textarea>
+          </label>
+        }
+      </section>
+    }
+
+    @if (erreur(); as message) {
+      <p class="bandeau danger" role="alert">{{ message }}</p>
+    }
+
+    <div class="actions">
+      <button type="submit" class="bouton" [disabled]="!peutEnregistrer()">
+        {{ enCours() ? 'Enregistrement…' : edition() === null ? 'Enregistrer' : 'Mettre à jour' }}
+      </button>
+      @if (edition() !== null) {
+        <button type="button" class="bouton bouton-secondaire" (click)="annulerEdition()">Annuler</button>
+      }
+    </div>
+  </form>
+
+  @if (confirmation(); as message) {
+    <p class="bandeau succes" role="status">{{ message }}</p>
+  }
+
+  <h2 class="titre-liste">Historique</h2>
+  @if (chargement()) {
+    <p>Chargement…</p>
+  } @else if (erreurListe(); as message) {
+    <p class="bandeau danger" role="alert">{{ message }} <button type="button" class="lien" (click)="charger()">Réessayer</button></p>
+  } @else if (liste().length === 0) {
+    <p class="vide">Aucun mouvement pour le moment.</p>
+  }
+
+  <ul class="liste">
+    @for (m of liste(); track m.id) {
+      <li class="carte mouvement" [class.en-edition]="edition() === m.id">
+        <div class="mouvement-tete">
+          <div>
+            <strong>{{ libelleType(m.type) }}</strong>
+            @if (m.type === 'FREEBET_RECU') { <span class="badge">freebet</span> }
+            @if (m.depassementLimite) { <span class="badge alerte">dépassement</span> }
+            <small>{{ jour(m.date) }}@if (m.commentaire) { · {{ m.commentaire }} }</small>
+          </div>
+          <strong class="montant" [class]="m.type === 'FREEBET_RECU' ? '' : gain(effet(m))">{{ effet(m) | euros: true }}</strong>
+        </div>
+        @if (m.depassementLimite && m.motifDepassement) {
+          <p class="motif">Motif : {{ m.motifDepassement }}</p>
+        }
+        <div class="actions-ligne">
+          @if (suppression() === m.id) {
+            <span>Supprimer ce mouvement ?</span>
+            <button type="button" class="bouton bouton-secondaire danger" (click)="supprimer(m)">Confirmer</button>
+            <button type="button" class="bouton bouton-secondaire" (click)="suppression.set(null)">Non</button>
+          } @else {
+            <button type="button" class="lien" (click)="modifier(m)">Modifier</button>
+            <button type="button" class="lien" (click)="demanderSuppression(m)">Supprimer</button>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+</main>

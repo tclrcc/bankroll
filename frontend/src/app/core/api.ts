@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 /* Contrats de l'API du lot 3 (montants et cotes : nombres JSON). URLs relatives : résolues sous /bankroll/. */
 
@@ -191,6 +191,30 @@ export interface CreationTicketRequete {
   selections: SelectionRequete[];
 }
 
+/* --- Mouvements --- */
+
+export type TypeMouvement = 'DEPOT' | 'RETRAIT' | 'FREEBET_RECU' | 'AJUSTEMENT';
+
+export interface Mouvement {
+  id: number;
+  date: string;
+  type: TypeMouvement;
+  montant: number;
+  commentaire: string | null;
+  depassementLimite: boolean;
+  motifDepassement: string | null;
+}
+
+/** Montant > 0, sauf pour un AJUSTEMENT où il est signé et non nul. */
+export interface MouvementRequete {
+  date: string;
+  type: TypeMouvement;
+  montant: number;
+  commentaire: string | null;
+  depassementAccepte: boolean;
+  motifDepassement: string | null;
+}
+
 /* --- Import --- */
 
 export interface RapportImport {
@@ -239,6 +263,13 @@ export class Api {
     return this.http.post<TicketEnregistre>('api/tickets', requete);
   }
 
+  /** Dernier ticket posé dans cette catégorie (liste triée par date de pose décroissante), ou null. */
+  dernierTicketDeCategorie(categorieId: number): Observable<Ticket | null> {
+    return this.http
+      .get<Page<Ticket>>('api/tickets', { params: { categorieId, taille: 1 } })
+      .pipe(map((page) => page.contenu[0] ?? null));
+  }
+
   ticketsEnCours(): Observable<Page<Ticket>> {
     return this.http.get<Page<Ticket>>('api/tickets', { params: { statut: 'EN_COURS', taille: 100 } });
   }
@@ -257,6 +288,22 @@ export class Api {
 
   gainCredite(ticketId: number, gainCredite: number | null): Observable<Ticket> {
     return this.http.put<Ticket>(`api/tickets/${ticketId}/gain-credite`, { gainCredite });
+  }
+
+  mouvements(): Observable<Mouvement[]> {
+    return this.http.get<Mouvement[]>('api/mouvements');
+  }
+
+  creerMouvement(requete: MouvementRequete): Observable<Mouvement> {
+    return this.http.post<Mouvement>('api/mouvements', requete);
+  }
+
+  modifierMouvement(id: number, requete: MouvementRequete): Observable<Mouvement> {
+    return this.http.put<Mouvement>(`api/mouvements/${id}`, requete);
+  }
+
+  supprimerMouvement(id: number): Observable<void> {
+    return this.http.delete<void>(`api/mouvements/${id}`);
   }
 
   synchroniserJournal(): Observable<RapportImport> {
