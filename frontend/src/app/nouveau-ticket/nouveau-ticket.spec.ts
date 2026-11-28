@@ -6,7 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { Toast } from '../core/toast';
-import { CATEGORIES, norm, propositionsDuJour, rapportImport, resume } from '../testing/fixtures';
+import { CATEGORIES, norm, propositionsDuJour, rapportImport, resume, selectionTicket, ticket } from '../testing/fixtures';
 import { NouveauTicket } from './nouveau-ticket';
 
 @Component({ template: 'accueil' })
@@ -67,6 +67,47 @@ describe('Nouveau ticket', () => {
   function saisir(element: HTMLInputElement | HTMLTextAreaElement, valeur: string): void {
     element.value = valeur;
     element.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+  }
+
+
+  /** Réponse à la recherche du dernier ticket de la catégorie (émise à l'arrivée sur l'étape 2 ou au changement). */
+  async function repondreDernierTicket(categorieId: number, mise: number | null) {
+    const requete = http.expectOne(
+      (r) => r.method === 'GET' && r.url === 'api/tickets' && r.params.get('categorieId') === String(categorieId),
+    );
+    expect(requete.request.params.get('taille')).toBe('1');
+    requete.flush({
+      contenu: mise === null ? [] : [ticket(7, [selectionTicket(1)], { mise })],
+      page: 0,
+      taille: 1,
+      total: mise === null ? 0 : 1,
+      totalPages: mise === null ? 0 : 1,
+    });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  /** « Continuer » vers l'étape 2, puis réponse à la recherche de la dernière mise de la catégorie. */
+  async function continuer(categorieId = 1, derniereMise: number | null = null) {
+    await taper(bouton('Continuer'));
+    await repondreDernierTicket(categorieId, derniereMise);
+  }
+
+  /** Retour à l'étape 1 par la flèche (historique du navigateur : asynchrone). */
+  async function retourEtape1() {
+    await taper(bouton('← Modifier'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  const champMise = () => q<HTMLInputElement>('input[formcontrolname=mise]')!;
+  const champCote = () => q<HTMLInputElement>('input[formcontrolname=coteFinale]')!;
+  function choisirCategorie(indice: number) {
+    const select = q<HTMLSelectElement>('select')!;
+    select.value = select.options[indice].value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
     harness.detectChanges();
   }
 
@@ -234,7 +275,7 @@ describe('Nouveau ticket', () => {
       expect(norm(q('.barre-bas')?.textContent)).toContain('Cote 4,62'); // 1,54 × 1,50 × 2,00
 
       // Étape 2 : tout est pré-rempli.
-      await taper(bouton('Continuer'));
+      await continuer();
       expect(q<HTMLInputElement>('input[formcontrolname=coteFinale]')!.value).toBe('4,62');
       expect(q<HTMLInputElement>('input[formcontrolname=mise]')!.value).toBe('5'); // 1 unité
       expect(q<HTMLSelectElement>('select')!.selectedOptions[0].textContent).toBe('Confiance');
@@ -265,7 +306,7 @@ describe('Nouveau ticket', () => {
       await ouvrir();
       await taper(case$('PSG'));
       await taper(case$('Les deux marquent'));
-      await taper(bouton('Continuer'));
+      await continuer();
 
       await taper(bouton('2 u'));
       expect(q<HTMLInputElement>('input[formcontrolname=mise]')!.value).toBe('10');
@@ -278,6 +319,7 @@ describe('Nouveau ticket', () => {
       const categorie = q<HTMLSelectElement>('select')!;
       categorie.value = categorie.options[1].value;
       categorie.dispatchEvent(new Event('change', { bubbles: true }));
+      http.expectNone((r) => r.url === 'api/tickets' && r.method === 'GET'); // mise choisie à la main : pas de recherche
       await taper(bouton('Suivi'));
       await taper(q<HTMLInputElement>('input[formcontrolname=freebet]'));
       saisir(q<HTMLTextAreaElement>('textarea[formcontrolname=note]')!, 'Match clé');
@@ -299,7 +341,7 @@ describe('Nouveau ticket', () => {
       localStorage.setItem('bankroll.derniereCategorie', '2');
       await ouvrir();
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer(2);
       expect(q<HTMLSelectElement>('select')!.selectedOptions[0].textContent).toBe('Fun');
 
       await taper(bouton('Enregistrer'));
@@ -311,7 +353,7 @@ describe('Nouveau ticket', () => {
       TestBed.inject(Router).setUpLocationChangeListener(); // le harnais ne l'installe pas : sans lui, l'historique est muet
       await ouvrir();
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer();
       expect(q('app-etape-mise')).toBeTruthy();
 
       await taper(bouton('← Modifier'));
@@ -323,11 +365,191 @@ describe('Nouveau ticket', () => {
     });
   });
 
+  describe('étape 2 : mise par défaut selon la catégorie', () => {
+    it('propose la dernière mise utilisée dans la catégorie sélectionnée', async () => {
+      await ouvrir({ uniteDuMois: 5 });
+      await taper(case$('PSG'));
+      await continuer(1, 12);
+
+      expect(champMise().value).toBe('12');
+      await taper(bouton('Enregistrer'));
+      expect(http.expectOne('api/tickets').request.body).toMatchObject({ categorieId: 1, mise: 12 });
+    });
+
+    it('retombe sur 1 unité quand la catégorie n’a encore aucun ticket', async () => {
+      await ouvrir({ uniteDuMois: 5.5 });
+      await taper(case$('PSG'));
+      await continuer(1, null);
+
+      expect(champMise().value).toBe('5,5');
+    });
+
+    it('retombe sur 1 unité si la recherche du dernier ticket échoue', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await taper(bouton('Continuer'));
+      http.expectOne((r) => r.url === 'api/tickets').flush('boom', { status: 500, statusText: 'Server Error' });
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+
+      expect(champMise().value).toBe('5');
+    });
+
+    it('suit la catégorie choisie tant que la mise n’a pas été modifiée à la main', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer(1, 12);
+      expect(champMise().value).toBe('12');
+
+      choisirCategorie(1);
+      await repondreDernierTicket(2, 8);
+      expect(champMise().value).toBe('8');
+
+      choisirCategorie(0);
+      await repondreDernierTicket(1, null);
+      expect(champMise().value).toBe('5');
+    });
+
+    it('ne touche plus à la mise une fois saisie à la main', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer(1, 12);
+
+      saisir(champMise(), '7');
+      choisirCategorie(1);
+      http.expectNone((r) => r.url === 'api/tickets' && r.method === 'GET');
+      expect(champMise().value).toBe('7');
+    });
+
+    it('considère un raccourci de mise comme une mise choisie à la main', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer(1, 12);
+
+      await taper(bouton('2 u'));
+      choisirCategorie(1);
+      http.expectNone((r) => r.url === 'api/tickets' && r.method === 'GET');
+      expect(champMise().value).toBe('10');
+    });
+
+    it('ignore la réponse tardive si la mise est saisie avant son arrivée', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await taper(bouton('Continuer'));
+      const requete = http.expectOne((r) => r.url === 'api/tickets' && r.method === 'GET');
+      saisir(champMise(), '7');
+      requete.flush({ contenu: [ticket(7, [selectionTicket(1)], { mise: 12 })], page: 0, taille: 1, total: 1, totalPages: 1 });
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+
+      expect(champMise().value).toBe('7');
+    });
+  });
+
+  describe('retour de l’étape 2 à l’étape 1', () => {
+    beforeEach(() => TestBed.inject(Router).setUpLocationChangeListener()); // sans lui, l'historique est muet
+
+    it('conserve mise, catégorie, freebet, boost, ressenti et note', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer(1, 12);
+      choisirCategorie(1);
+      await repondreDernierTicket(2, 8); // mise suivant la catégorie : 8
+      saisir(champMise(), '7,5');
+      await taper(bouton('Suivi'));
+      await taper(q<HTMLInputElement>('input[formcontrolname=freebet]'));
+      await taper(q<HTMLInputElement>('input[formcontrolname=boost]'));
+      saisir(q<HTMLTextAreaElement>('textarea[formcontrolname=note]')!, 'Match clé');
+
+      await retourEtape1();
+      expect(q('app-etape-propositions')).toBeTruthy();
+      await taper(bouton('Continuer')); // aucune nouvelle recherche : la catégorie n'a pas changé
+
+      expect(champMise().value).toBe('7,5');
+      expect(q<HTMLSelectElement>('select')!.selectedOptions[0].textContent).toBe('Fun');
+      expect(q<HTMLInputElement>('input[formcontrolname=freebet]')!.checked).toBe(true);
+      expect(q<HTMLInputElement>('input[formcontrolname=boost]')!.checked).toBe(true);
+      expect(bouton('Suivi')!.classList).toContain('actif');
+      expect(q<HTMLTextAreaElement>('textarea[formcontrolname=note]')!.value).toBe('Match clé');
+    });
+
+    it('recalcule la cote pré-remplie quand les sélections changent et qu’elle n’a pas été saisie', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer();
+      expect(champCote().value).toBe('1,54');
+
+      await retourEtape1();
+      await taper(case$('Plus de 2,5 buts')); // 1,54 × 1,50
+      await taper(bouton('Continuer'));
+
+      expect(champCote().value).toBe('2,31');
+    });
+
+    it('garde la cote saisie à la main, même si les sélections changent', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer();
+      saisir(champCote(), '1,80');
+
+      await retourEtape1();
+      await taper(case$('Plus de 2,5 buts'));
+      await taper(bouton('Continuer'));
+
+      expect(champCote().value).toBe('1,80');
+      expect(norm(q('.aide')?.textContent)).toContain('Produit des cotes : 2,31');
+      await taper(bouton('Recalculer'));
+      expect(champCote().value).toBe('2,31');
+
+      // Après « Recalculer », la cote suit de nouveau les sélections.
+      await retourEtape1();
+      await taper(case$('Les deux marquent')); // × 2,00 = 4,62
+      await taper(bouton('Continuer'));
+      expect(champCote().value).toBe('4,62');
+    });
+
+    it('garde la cote inchangée si les sélections n’ont pas changé', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await taper(case$('Plus de 2,5 buts'));
+      await continuer();
+      saisir(champCote(), '2,40');
+      await taper(bouton('Recalculer'));
+      saisir(champCote(), '2,50');
+
+      await retourEtape1();
+      await taper(bouton('Continuer'));
+
+      expect(champCote().value).toBe('2,50');
+    });
+
+    it('garde la case « Je dépasse… » et son motif', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer();
+      await taper(bouton('Enregistrer'));
+      http.expectOne('api/tickets').flush(
+        { type: 'depassement-limite', depassements: [{ type: 'PLAFOND_SOIREE', bloquant: true, seuil: 30, valeur: 35 }] },
+        { status: 409, statusText: 'Conflict' },
+      );
+      harness.detectChanges();
+      await taper(q<HTMLInputElement>('input[formcontrolname=depassementAccepte]'));
+      saisir(q<HTMLTextAreaElement>('textarea[formcontrolname=motifDepassement]')!, 'Derby');
+
+      await retourEtape1();
+      await taper(bouton('Continuer'));
+
+      expect(q<HTMLInputElement>('input[formcontrolname=depassementAccepte]')!.checked).toBe(true);
+      expect(q<HTMLTextAreaElement>('textarea[formcontrolname=motifDepassement]')!.value).toBe('Derby');
+      expect(bouton('Enregistrer')!.disabled).toBe(false);
+    });
+  });
+
   describe('étape 2 : mise', () => {
     it('avertit en orange, sans bloquer, quand la mise dépasse 5 unités', async () => {
       await ouvrir({ uniteDuMois: 5 });
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer();
       expect(q('.bandeau.avertissement')).toBeNull();
 
       saisir(q<HTMLInputElement>('input[formcontrolname=mise]')!, '30');
@@ -338,7 +560,7 @@ describe('Nouveau ticket', () => {
     it('bloque l’enregistrement avec une mise ou une cote invalide', async () => {
       await ouvrir();
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer();
 
       saisir(q<HTMLInputElement>('input[formcontrolname=mise]')!, '');
       expect(bouton('Enregistrer')!.disabled).toBe(true);
@@ -350,7 +572,7 @@ describe('Nouveau ticket', () => {
     it('signale en orange sur l’accueil une mise > 5 unités renvoyée par le serveur', async () => {
       await ouvrir();
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer();
       await taper(bouton('Enregistrer'));
       http.expectOne('api/tickets').flush({
         ticket: { mise: 30 },
@@ -371,7 +593,7 @@ describe('Nouveau ticket', () => {
     async function jusquAuConflit() {
       await ouvrir();
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer();
       await taper(bouton('Enregistrer'));
       http.expectOne('api/tickets').flush(depassement, { status: 409, statusText: 'Conflict' });
       harness.detectChanges();
@@ -405,17 +627,40 @@ describe('Nouveau ticket', () => {
       expect(TestBed.inject(Router).url).toBe('/');
     });
 
+    it('nomme les stop-loss atteints avec perte nette et seuil', async () => {
+      await ouvrir();
+      await taper(case$('PSG'));
+      await continuer();
+      await taper(bouton('Enregistrer'));
+      http.expectOne('api/tickets').flush(
+        {
+          type: 'depassement-limite',
+          depassements: [
+            { type: 'STOP_LOSS_HEBDO', bloquant: true, seuil: 40, valeur: 45 },
+            { type: 'STOP_LOSS_MENSUEL', bloquant: true, seuil: 80, valeur: 85.5 },
+          ],
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+      harness.detectChanges();
+
+      const texte = norm(q('.bloc-depassement')?.textContent);
+      expect(texte).toContain('Stop-loss hebdomadaire atteint : perte nette de 45,00 € (seuil 40,00 €)');
+      expect(texte).toContain('Stop-loss mensuel atteint : perte nette de 85,50 € (seuil 80,00 €)');
+      expect(q('.bloc-depassement')!.classList).toContain('danger');
+    });
+
     it('n’affiche pas le bandeau de dépassement sans 409', async () => {
       await ouvrir();
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer();
       expect(q('.bloc-depassement')).toBeNull();
     });
 
     it('affiche une erreur simple pour un autre échec', async () => {
       await ouvrir();
       await taper(case$('PSG'));
-      await taper(bouton('Continuer'));
+      await continuer();
       await taper(bouton('Enregistrer'));
       http.expectOne('api/tickets').flush({ detail: 'boom' }, { status: 500, statusText: 'Server Error' });
       harness.detectChanges();

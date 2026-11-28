@@ -7,6 +7,7 @@ import { map } from 'rxjs';
 
 import { Categorie, PropositionsParMatch, RapportImport, Resume } from '../core/api';
 import { Brouillon } from './brouillon';
+import { EtatMise } from './etat-mise';
 import { EtapeMise } from './etape-mise';
 import { EtapePropositions } from './etape-propositions';
 
@@ -17,7 +18,7 @@ import { EtapePropositions } from './etape-propositions';
 @Component({
   selector: 'app-nouveau-ticket',
   imports: [EtapePropositions, EtapeMise, RouterLink],
-  providers: [Brouillon],
+  providers: [Brouillon, EtatMise],
   templateUrl: './nouveau-ticket.html',
   styleUrl: './nouveau-ticket.scss',
 })

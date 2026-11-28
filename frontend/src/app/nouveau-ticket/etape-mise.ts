@@ -1,8 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, viewChild, Injector } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { catchError, filter, of, switchMap } from 'rxjs';
 
 import { Api, Categorie, Depassement, Ressenti, problemeDe } from '../core/api';
 import { CotePipe, EurosPipe, formatEuros, lireDecimal, versSaisie } from '../core/format';
@@ -10,16 +11,7 @@ import { Preferences } from '../core/preferences';
 import { Toast } from '../core/toast';
 import { Brouillon } from './brouillon';
 import { construireCreation, raccourcisMise } from './calculs-ticket';
-
-function coteValide(c: AbstractControl<string>): ValidationErrors | null {
-  const v = lireDecimal(c.value);
-  return v !== null && v >= 1.01 ? null : { cote: true };
-}
-
-function miseValide(c: AbstractControl<string>): ValidationErrors | null {
-  const v = lireDecimal(c.value);
-  return v !== null && v > 0 ? null : { mise: true };
-}
+import { EtatMise } from './etat-mise';
 
 const RESSENTIS: { valeur: Ressenti; libelle: string }[] = [
   { valeur: 'SUIVI_ANALYSE', libelle: "Suivi l'analyse" },
@@ -27,7 +19,11 @@ const RESSENTIS: { valeur: Ressenti; libelle: string }[] = [
   { valeur: 'SANS_AVIS', libelle: 'Sans avis' },
 ];
 
-/** Étape 2 (SPEC §8) : cote finale pré-remplie, mise, catégorie, freebet, ressenti, note ; gestion du 409. */
+/**
+ * Étape 2 (SPEC §8) : cote finale pré-remplie, mise, catégorie, freebet, ressenti, note ; gestion du 409.
+ * La mise par défaut est la dernière mise de la catégorie choisie, sinon 1 unité ; elle suit la catégorie tant que
+ * Tony ne l'a pas modifiée. La saisie vit dans {@link EtatMise} : elle survit à un passage par l'étape 1.
+ */
 @Component({
   selector: 'app-etape-mise',
   imports: [ReactiveFormsModule, CotePipe, EurosPipe],
@@ -41,6 +37,7 @@ export class EtapeMise {
   private readonly preferences = inject(Preferences);
   private readonly injector = inject(Injector);
   protected readonly brouillon = inject(Brouillon);
+  protected readonly etat = inject(EtatMise);
 
   /** Unité du mois (€) : sert aux raccourcis « 1 u » / « 2 u » et à l'avertissement > 5 unités. */
   readonly unite = input.required<number>();
@@ -51,22 +48,10 @@ export class EtapeMise {
   protected readonly raccourcis = computed(() => raccourcisMise(this.unite()));
   protected readonly enCours = signal(false);
   protected readonly erreur = signal<string | null>(null);
-  /** Dépassements bloquants renvoyés par le 409 : active la case « Je dépasse volontairement ma limite ». */
-  protected readonly depassements = signal<Depassement[]>([]);
+  protected readonly depassements = this.etat.depassements;
   protected readonly blocDepassement = viewChild<ElementRef<HTMLElement>>('blocDepassement');
 
-  protected readonly form = inject(NonNullableFormBuilder).group({
-    coteFinale: ['', [Validators.required, coteValide]],
-    mise: ['', [Validators.required, miseValide]],
-    categorieId: [0, Validators.min(1)],
-    freebet: [false],
-    boost: [false],
-    ressenti: [null as Ressenti | null],
-    note: [''],
-    depassementAccepte: [false],
-    motifDepassement: [''],
-  });
-
+  protected readonly form = this.etat.form;
   private readonly valeurs = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   protected readonly mise = computed(() => lireDecimal(this.valeurs().mise));
   protected readonly cote = computed(() => lireDecimal(this.valeurs().coteFinale));
@@ -94,13 +79,25 @@ export class EtapeMise {
   });
 
   constructor() {
-    // Valeurs par défaut : cote = produit des cotes (§5.4), mise = 1 unité, dernière catégorie utilisée.
-    const produit = this.brouillon.coteProduit();
-    if (produit !== null) {
-      this.form.controls.coteFinale.setValue(versSaisie(produit));
-    }
+    // Valeurs par défaut : cote = produit des cotes (§5.4) tant qu'elle n'est pas saisie, mise = dernière mise de la
+    // catégorie (sinon 1 unité), dernière catégorie utilisée.
     effect(() => {
-      // Les entrées sont fournies après la construction : initialisation unique à leur arrivée.
+      const produit = this.brouillon.coteProduit();
+      untracked(() => this.etat.synchroniserCote(produit));
+    });
+    this.form.controls.categorieId.valueChanges
+      .pipe(
+        filter((id) => id > 0 && !this.etat.miseManuelle()),
+        switchMap((id) => this.api.dernierTicketDeCategorie(id).pipe(catchError(() => of(null)))),
+        takeUntilDestroyed(),
+      )
+      .subscribe((dernier) => {
+        if (!this.etat.miseManuelle()) {
+          this.form.controls.mise.setValue(versSaisie(dernier?.mise ?? this.miseParDefaut()));
+        }
+      });
+    effect(() => {
+      // Les entrées sont fournies après la construction : initialisation à leur arrivée (une seule fois).
       const unite = this.unite();
       const categories = this.categories();
       if (this.form.controls.mise.value === '' && unite > 0) {
@@ -121,15 +118,20 @@ export class EtapeMise {
     });
   }
 
+  /** 1 unité : mise des catégories sans ticket (ou si la recherche du dernier ticket échoue). */
+  private miseParDefaut(): number {
+    return raccourcisMise(this.unite())[0].montant;
+  }
+
   protected choisirMise(montant: number): void {
+    this.etat.miseManuelle.set(true);
     this.form.controls.mise.setValue(versSaisie(montant));
   }
 
+  /** Remet la cote pré-remplie et la laisse de nouveau suivre les sélections. */
   protected recalculerCote(): void {
-    const produit = this.coteProduit();
-    if (produit !== null) {
-      this.form.controls.coteFinale.setValue(versSaisie(produit));
-    }
+    this.etat.coteManuelle.set(false);
+    this.etat.synchroniserCote(this.coteProduit());
   }
 
   protected choisirRessenti(valeur: Ressenti): void {

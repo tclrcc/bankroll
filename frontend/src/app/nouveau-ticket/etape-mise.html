@@ -15,7 +15,7 @@
   <section class="carte">
     <label class="champ">
       <span>Cote finale <small>(telle qu'affichée par Betclic)</small></span>
-      <input formControlName="coteFinale" inputmode="decimal" autocomplete="off" class="gros" />
+      <input formControlName="coteFinale" inputmode="decimal" autocomplete="off" class="gros" (input)="etat.coteManuelle.set(true)" />
     </label>
     @if (brouillon.selections().length > 1) {
       <p class="aide">
@@ -33,7 +33,7 @@
   <section class="carte">
     <label class="champ">
       <span>Mise (€)</span>
-      <input formControlName="mise" inputmode="decimal" autocomplete="off" class="gros" />
+      <input formControlName="mise" inputmode="decimal" autocomplete="off" class="gros" (input)="etat.miseManuelle.set(true)" />
     </label>
     <div class="puces" role="group" aria-label="Raccourcis de mise">
       @for (r of raccourcis(); track r.libelle) {
