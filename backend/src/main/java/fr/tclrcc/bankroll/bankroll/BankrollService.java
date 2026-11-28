@@ -87,9 +87,11 @@ public class BankrollService {
         List<ResumeReponse.Alerte> alertes = CadreDeMise.stopLossAtteints(p.limites(), journee, tkts).stream()
                 .map(d -> new ResumeReponse.Alerte(DepassementDto.de(d), finDePeriode(d, lundi, mois)))
                 .toList();
+        // Dépassements du mois (SPEC §6) : tickets (par journée de jeu) et dépôts au-delà du budget (par date).
         long depassements = entites.stream()
                 .filter(t -> t.isDepassementLimite() && YearMonth.from(t.getJourneeJeu()).equals(mois))
-                .count();
+                .count()
+                + mouvements.countByDepassementLimiteTrueAndDateBetween(mois.atDay(1), mois.atEndOfMonth());
         long aRegler = entites.stream().filter(t -> t.getStatut() == StatutTicket.EN_COURS).count();
 
         return new ResumeReponse.Configure(true, journee, etat.courante(), etat.disponible(), etat.misesEngagees(),

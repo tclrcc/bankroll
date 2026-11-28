@@ -117,4 +117,91 @@ class ResumeApiIT extends AbstractApiIT {
 
         assertThat(r.<Integer>lire("$.depassementsDuMois")).isEqualTo(1);
     }
+
+    @Test
+    void alerteStopLossHebdoJusquAuDimancheDeLaSemaine() {
+        configurer("FIXE", "5.00", ", \"stopLossHebdo\": 15");
+        long perdu = creer("20", "");
+        regler(perdu, "PERDU");
+
+        Rep r = get("/bankroll/resume").attendu(200);
+
+        assertThat(r.<List<Object>>lire("$.alertes")).hasSize(1);
+        assertThat(r.texte("$.alertes[0].depassement.type")).isEqualTo("STOP_LOSS_HEBDO");
+        assertThat(r.<Boolean>lire("$.alertes[0].depassement.bloquant")).isTrue();
+        assertThat(r.texte("$.alertes[0].jusquau"))
+                .isEqualTo(JourneeDeJeu.lundiDeLaSemaine(aujourdhui()).plusDays(6).toString());
+    }
+
+    @Test
+    void pasDAlertePourUnePerteSousLeSeuilUnTicketEnCoursOuSansLimite() {
+        configurer("FIXE", "5.00", ", \"stopLossMensuel\": 15, \"stopLossHebdo\": 15");
+        long petitePerte = creer("10", "");
+        creer("50", "");
+        regler(petitePerte, "PERDU");
+
+        assertThat(get("/bankroll/resume").attendu(200).<List<Object>>lire("$.alertes"))
+                .as("perte de 10 € < 15 € ; le ticket de 50 € est encore en cours").isEmpty();
+
+        configurer("FIXE", "5.00", "");
+        assertThat(get("/bankroll/resume").attendu(200).<List<Object>>lire("$.alertes")).isEmpty();
+    }
+
+    @Test
+    void lesFreebetsNeDeclenchentNiNeCompensentLAlerte() {
+        configurer("FIXE", "5.00", ", \"stopLossMensuel\": 15, \"stopLossHebdo\": 100");
+        long freebetPerdu = creer("50", ", \"freebet\": true");
+        long perdu = creer("20", "");
+        long freebetGagne = creer("10", ", \"freebet\": true");
+        regler(freebetPerdu, "PERDU");
+        regler(freebetGagne, "GAGNE");
+
+        assertThat(get("/bankroll/resume").attendu(200).<List<Object>>lire("$.alertes"))
+                .as("seuls les freebets sont réglés : aucune perte réelle").isEmpty();
+
+        regler(perdu, "PERDU");
+        Rep r = get("/bankroll/resume").attendu(200);
+        assertThat(r.<List<Object>>lire("$.alertes")).hasSize(1);
+        assertThat(r.montant("$.alertes[0].depassement.valeur")).as("le gain freebet ne compense pas")
+                .isEqualByComparingTo("20");
+    }
+
+    @Test
+    void lesDeuxStopLossPeuventEtreAtteintsEnMemeTemps() {
+        configurer("FIXE", "5.00", ", \"stopLossMensuel\": 15, \"stopLossHebdo\": 15");
+        long perdu = creer("20", "");
+        regler(perdu, "PERDU");
+
+        Rep r = get("/bankroll/resume").attendu(200);
+
+        assertThat(r.<List<String>>lire("$.alertes[*].depassement.type"))
+                .containsExactly("STOP_LOSS_HEBDO", "STOP_LOSS_MENSUEL");
+    }
+
+    @Test
+    void leCompteurDesDepassementsInclutLesTicketsAcceptesAuDelaDUnStopLossEtLesDepotsHorsBudget() {
+        configurer("FIXE", "5.00", ", \"stopLossMensuel\": 15, \"budgetDepotMensuel\": 100");
+        long perdu = creer("20", "");
+        regler(perdu, "PERDU");
+        creer("5", ", \"depassementAccepte\": true, \"motifDepassement\": \"revanche\"");
+        mouvement(aujourdhui(), "DEPOT", "80");
+        post("/mouvements", """
+                {"date": "%s", "type": "DEPOT", "montant": 40, "depassementAccepte": true,
+                 "motifDepassement": "recalage"}""".formatted(aujourdhui())).attendu(201);
+
+        assertThat(get("/bankroll/resume").attendu(200).<Integer>lire("$.depassementsDuMois"))
+                .as("1 ticket + 1 dépôt").isEqualTo(2);
+    }
+
+    @Test
+    void leCompteurDesDepassementsNeCompteQueLeMoisCourant() {
+        configurer("FIXE", "5.00", ", \"budgetDepotMensuel\": 100");
+        LocalDate moisPrecedent = aujourdhui().withDayOfMonth(1).minusDays(1);
+        mouvement(moisPrecedent.minusDays(1), "DEPOT", "90");
+        post("/mouvements", """
+                {"date": "%s", "type": "DEPOT", "montant": 50, "depassementAccepte": true,
+                 "motifDepassement": "mois dernier"}""".formatted(moisPrecedent)).attendu(201);
+
+        assertThat(get("/bankroll/resume").attendu(200).<Integer>lire("$.depassementsDuMois")).isZero();
+    }
 }

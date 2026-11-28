@@ -105,9 +105,14 @@ Serveur de dev Angular (proxy `/bankroll/api` → `localhost:8080`), sur <http:/
 cd frontend && npm start
 ```
 
-## Écrans (lot 5)
+## Écrans (lots 5 et 6)
 
-Accueil (`/`), Nouveau ticket (`/nouveau-ticket`, étape 2 via `?etape=2`), À régler (`/a-regler`), Paramètres minimaux (`/parametres`). Au premier lancement (`GET /api/parametres` → `configure: false`), tout écran métier renvoie vers Paramètres : capital initial, date de début, mode et valeur de l'unité. Les limites et les catégories viendront au lot 6.
+Accueil (`/`), Nouveau ticket (`/nouveau-ticket`, étape 2 via `?etape=2`), À régler (`/a-regler`), Mouvements (`/mouvements`), Paramètres (`/parametres`). Au premier lancement (`GET /api/parametres` → `configure: false`), tout écran métier renvoie vers Paramètres.
+
+- **Paramètres** : capital initial, date de début, mode et valeur de l'unité, puis le cadre de mise (SPEC §6) : budget dépôts mensuel, plafond par soirée, stop-loss hebdomadaire et mensuel. Une limite vide n'est pas appliquée ; les freebets ne comptent ni dans le plafond ni dans les stop-loss. Les catégories et l'état de l'import restent à faire.
+- **Accueil** : un bandeau rouge par stop-loss atteint, tant que la période (semaine lundi → dimanche, ou mois civil) n'est pas finie ; compteur « n dépassements de limite ce mois-ci » (tickets et dépôts acceptés au-delà d'une limite).
+- **Nouveau ticket, étape 2** : la mise par défaut est la dernière mise de la catégorie choisie (sinon 1 u) et suit la catégorie tant qu'elle n'a pas été modifiée à la main. Revenir à l'étape 1 conserve la saisie ; seule la cote pré-remplie est recalculée si les sélections ont changé et qu'elle n'a pas été saisie à la main.
+- **Mouvements** : dépôts, retraits, freebets reçus, ajustements (montant signé). Un dépôt qui dépasse le budget du mois affiche le bandeau rouge, la case « Je dépasse volontairement ma limite » et le motif.
 
 ## Tester depuis un PC par tunnel SSH
 

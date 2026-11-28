@@ -18,7 +18,8 @@ public sealed interface ResumeReponse {
     /**
      * @param uniteDuMois    unité de la journée de jeu courante (SPEC §5.5)
      * @param aRegler        nombre de tickets EN_COURS
-     * @param depassementsDuMois nombre de tickets du mois enregistrés avec dépassement de limite (SPEC §6)
+     * @param depassementsDuMois nombre de tickets (journée de jeu) et de dépôts (date) du mois enregistrés avec
+     *                       « Je dépasse volontairement ma limite » (SPEC §6)
      * @param alertes        stop-loss hebdo / mensuel atteints (bandeau permanent jusqu'à la fin de la période)
      */
     record Configure(

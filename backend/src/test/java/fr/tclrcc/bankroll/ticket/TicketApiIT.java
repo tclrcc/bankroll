@@ -327,6 +327,47 @@ class TicketApiIT extends AbstractApiIT {
                 ", \"depassementAccepte\": true, \"motifDepassement\": \"revanche\"")).attendu(201);
     }
 
+    @Test
+    void stopLossMensuelBloqueConfirmeEnregistreLeDrapeauEtSArreteALaFinDuMois() {
+        configurer("FIXE", "25.00", ", \"stopLossMensuel\": 20");
+        long perdu = creerSimpleEnCours("25", "2.00");
+        regler(perdu, selections(perdu).getFirst(), "PERDU").attendu(200);
+        long confiance = idCategorie("Confiance");
+
+        Rep refus = post("/tickets", simple("2026-11-28T19:30:00Z", confiance, "5", "2.00", "")).problem(409);
+        assertThat(refus.texte("$.depassements[0].type")).isEqualTo("STOP_LOSS_MENSUEL");
+        assertThat(refus.montant("$.depassements[0].seuil")).isEqualByComparingTo("20");
+        assertThat(refus.montant("$.depassements[0].valeur")).isEqualByComparingTo("25");
+
+        post("/tickets", simple("2026-11-28T19:30:00Z", confiance, "5", "2.00",
+                ", \"depassementAccepte\": true")).problem(409);
+        Rep accepte = post("/tickets", simple("2026-11-28T19:30:00Z", confiance, "5", "2.00",
+                ", \"depassementAccepte\": true, \"motifDepassement\": \"revanche\"")).attendu(201);
+        assertThat(accepte.<Boolean>lire("$.ticket.depassementLimite")).isTrue();
+        assertThat(accepte.texte("$.ticket.motifDepassement")).isEqualTo("revanche");
+
+        // Le 1er décembre, nouveau mois : plus de blocage.
+        assertThat(post("/tickets", simple("2026-12-01T19:30:00Z", confiance, "5", "2.00", "")).attendu(201)
+                .<Boolean>lire("$.ticket.depassementLimite")).isFalse();
+    }
+
+    @Test
+    void stopLossHebdoSArreteLeDimancheEtUnFreebetGagneNeLeCompensePas() {
+        configurer("FIXE", "25.00", ", \"stopLossHebdo\": 20");
+        long perdu = creerSimpleEnCours("25", "2.00");
+        long freebet = creer(simple(SOIREE, idCategorie("Confiance"), "10", "3.00", ", \"freebet\": true"));
+        regler(perdu, selections(perdu).getFirst(), "PERDU").attendu(200);
+        regler(freebet, selections(freebet).getFirst(), "GAGNE").attendu(200); // +20 € de gain freebet
+
+        // Dimanche 29/11 : encore la même semaine, la perte réelle de 25 € n'est pas compensée par le freebet.
+        Rep refus = creerSimple("2026-11-29T19:30:00Z", "5", "2.00").problem(409);
+        assertThat(refus.texte("$.depassements[0].type")).isEqualTo("STOP_LOSS_HEBDO");
+        assertThat(refus.montant("$.depassements[0].valeur")).isEqualByComparingTo("25");
+
+        // Lundi 30/11 : nouvelle semaine.
+        creerSimple("2026-11-30T19:30:00Z", "5", "2.00").attendu(201);
+    }
+
     // ---- lecture, liste, filtres ----
 
     @Test
