@@ -87,7 +87,8 @@ describe('Modification d’un ticket', () => {
     await new Promise((resolve) => setTimeout(resolve, 0)); // la valeur des ressources arrive de façon asynchrone
     harness.detectChanges();
     TestBed.tick(); // le ticket arrivé déclenche la requête des propositions de sa journée
-    http.expectOne(`api/propositions?journee=${t.journeeJeu}`).flush(propositionsDuJour());
+    // `sauf` : le ticket modifié n'est pas compté dans « Jouée ×n »
+    http.expectOne(`api/propositions?journee=${t.journeeJeu}&sauf=${t.id}`).flush(propositionsDuJour());
     await stabiliser();
     return t;
   }
@@ -110,8 +111,8 @@ describe('Modification d’un ticket', () => {
 
     it('récapitule les sélections existantes et charge les propositions de la journée du ticket', async () => {
       await ouvrir();
-      const lignes = qa('.recap-ligne').map((l) => norm(l.textContent));
-      expect(lignes).toEqual(['PSGPSG - OM · Résultat1,54', 'NulBrest - Lens · Résultat3,20']);
+      expect(qa('.recap-texte').map((l) => norm(l.textContent))).toEqual(['PSGPSG - OM · Résultat', 'NulBrest - Lens · Résultat']);
+      expect(qa<HTMLInputElement>('input.recap-cote').map((c) => c.value)).toEqual(['1,54', '3,2']);
     });
 
     it('ne cherche pas la dernière mise de la catégorie (la mise du ticket est conservée)', async () => {
@@ -157,8 +158,8 @@ describe('Modification d’un ticket', () => {
         depassementAccepte: false,
         motifDepassement: null,
         selections: [
-          { id: 50, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG', cote: 1.54 },
-          { id: 51, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2 },
+          { id: 50, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG', cote: 1.54, remplacant: false },
+          { id: 51, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, remplacant: false },
         ],
       });
       requete.flush({ ticket: existant({ mise: 8 }), avertissements: [] });
@@ -269,24 +270,23 @@ describe('Modification d’un ticket', () => {
   });
 
   describe('sélections', () => {
-    it('corrige une sélection existante (match, marché, choix, cote) dans le récapitulatif', async () => {
+    it('corrige une sélection existante (match, marché, choix) dans le récapitulatif', async () => {
       await ouvrir();
       bouton('Corriger Nul')!.click();
       harness.detectChanges();
       const form = q('.correction')!;
       const saisirCorrection = (nom: string, valeur: string) => saisir(form.querySelector<HTMLInputElement>(`[formcontrolname=${nom}]`)!, valeur);
-      expect(form.querySelector<HTMLInputElement>('[formcontrolname=cote]')!.value).toBe('3,2');
+      expect(form.querySelector('[formcontrolname=cote]')).toBeNull(); // la cote s'édite directement sur la ligne
       saisirCorrection('choix', 'Match nul');
-      saisirCorrection('cote', '3,4');
       bouton('Valider')!.click();
       harness.detectChanges();
 
       expect(q('.correction')).toBeNull();
-      expect(qa('.recap-ligne').map((l) => norm(l.textContent))[1]).toBe('Match nulBrest - Lens · Résultat3,40');
+      expect(qa('.recap-texte').map((l) => norm(l.textContent))[1]).toBe('Match nulBrest - Lens · Résultat');
 
       bouton('Enregistrer')!.click();
       const requete = http.expectOne({ method: 'PUT', url: 'api/tickets/5' });
-      expect(requete.request.body.selections[1]).toEqual({ id: 51, match: 'Brest - Lens', marche: 'Résultat', choix: 'Match nul', cote: 3.4 });
+      expect(requete.request.body.selections[1]).toEqual({ id: 51, match: 'Brest - Lens', marche: 'Résultat', choix: 'Match nul', cote: 3.2, remplacant: false });
       requete.flush({ ticket: existant(), avertissements: [] });
       await stabiliser();
     });
@@ -295,24 +295,59 @@ describe('Modification d’un ticket', () => {
       await ouvrir();
       bouton('Corriger Nul')!.click();
       harness.detectChanges();
-      const cote = q<HTMLInputElement>('.correction [formcontrolname=cote]')!;
-      saisir(cote, '3,5');
-      cote.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const choix = q<HTMLInputElement>('.correction [formcontrolname=choix]')!;
+      saisir(choix, 'Match nul');
+      choix.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       harness.detectChanges();
 
       http.expectNone({ method: 'PUT', url: 'api/tickets/5' });
       expect(q('.correction')).toBeNull();
     });
 
-    it('refuse une correction incomplète ou à cote < 1,01', async () => {
+    it('refuse une correction incomplète', async () => {
       await ouvrir();
       bouton('Corriger PSG')!.click();
       harness.detectChanges();
-      saisir(q<HTMLInputElement>('.correction [formcontrolname=cote]')!, '1');
-      expect(bouton('Valider')!.disabled).toBe(true);
-      saisir(q<HTMLInputElement>('.correction [formcontrolname=cote]')!, '1,6');
       saisir(q<HTMLInputElement>('.correction [formcontrolname=choix]')!, '');
       expect(bouton('Valider')!.disabled).toBe(true);
+    });
+
+    it('édite la cote prise d’une sélection existante et l’envoie avec le ticket', async () => {
+      await ouvrir();
+      const cotes = qa<HTMLInputElement>('input.recap-cote');
+      saisir(cotes[1], '3,4');
+      expect(champ('coteFinale').value).toBe('4,93'); // cote finale du ticket déjà saisie : jamais écrasée
+      bouton('Enregistrer')!.click();
+
+      const requete = http.expectOne({ method: 'PUT', url: 'api/tickets/5' });
+      expect(requete.request.body.selections[1]).toMatchObject({ id: 51, cote: 3.4 });
+      requete.flush({ ticket: existant(), avertissements: [] });
+      await stabiliser();
+    });
+
+    it('bascule « + remplaçant » sur une sélection Buteur existante : suffixe au choix et drapeau envoyés', async () => {
+      const t = existant();
+      t.selections[0] = selectionTicket(50, { propositionId: 1, choix: 'Krstovic', marche: 'Buteur', match: 'PSG - OM', cote: 1.72, coteProposee: 1.83, famille: 'Buteur' });
+      await ouvrir({ ticket: t });
+
+      expect(norm(q('.recap-ligne')?.textContent)).toContain('Cote du journal : 1,83');
+      bouton('+ remplaçant')!.click();
+      harness.detectChanges();
+      expect(norm(q('.recap-texte b')?.textContent)).toBe('Krstovic (ou son remplaçant)');
+      expect(document.activeElement).toBe(qa<HTMLInputElement>('input.recap-cote')[0]);
+
+      bouton('Enregistrer')!.click();
+      const requete = http.expectOne({ method: 'PUT', url: 'api/tickets/5' });
+      expect(requete.request.body.selections[0]).toEqual({
+        id: 50,
+        match: 'PSG - OM',
+        marche: 'Buteur',
+        choix: 'Krstovic (ou son remplaçant)',
+        cote: 1.72,
+        remplacant: true,
+      });
+      requete.flush({ ticket: existant(), avertissements: [] });
+      await stabiliser();
     });
 
     it('retire une sélection, en ajoute une liée et une perso depuis l’étape des sélections', async () => {
@@ -327,6 +362,8 @@ describe('Modification d’un ticket', () => {
       expect(qa('.match-nom').map((e) => e.textContent)).toContain('Sélections perso');
 
       ligne('Nul')!.querySelector<HTMLInputElement>('input')!.click(); // retire la perso
+      q<HTMLButtonElement>('.tout-basculer')!.click(); // les matchs sont pliés : seul PSG - OM (coché) est ouvert
+      harness.detectChanges();
       ligne('Les deux marquent')!.querySelector<HTMLInputElement>('input')!.click(); // ajoute la proposition 3
       harness.detectChanges();
       bouton('+ Sélection perso')!.click();
@@ -347,8 +384,8 @@ describe('Modification d’un ticket', () => {
       bouton('Enregistrer')!.click();
       const requete = http.expectOne({ method: 'PUT', url: 'api/tickets/5' });
       expect(requete.request.body.selections).toEqual([
-        { id: 50, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG', cote: 1.54 },
-        { propositionId: 3 },
+        { id: 50, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG', cote: 1.54, remplacant: false },
+        { propositionId: 3, cote: 2, remplacant: false },
         { sport: null, competition: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3 },
       ]);
       requete.flush({ ticket: existant(), avertissements: [] });

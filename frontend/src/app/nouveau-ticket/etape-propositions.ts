@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -6,13 +7,16 @@ import { Api, PropositionsParMatch, RapportImport, problemeDe } from '../core/ap
 import { CotePipe, lireDecimal } from '../core/format';
 import { Brouillon } from './brouillon';
 import {
+  cleMatch,
   cleProposition,
   estRetiree,
   filtrerGroupes,
   libelleJour,
   libelleSynchro,
   matchsConnus,
+  nombreCochees,
   nombreRetirees,
+  separerTermines,
   sportsDisponibles,
 } from './calculs-ticket';
 
@@ -23,10 +27,14 @@ interface MessageSynchro {
   texte: string;
 }
 
-/** Étape 1 (SPEC §8) : propositions de la journée groupées par match, cases à cocher, sélection perso. */
+/**
+ * Étape 1 (SPEC §8) : propositions de la journée groupées par match, cases à cocher, sélection perso. Les matchs sont
+ * pliés par défaut (un match avec une proposition cochée reste déplié) ; les matchs dont toutes les propositions ont
+ * un résultat vont dans une section repliée « Matchs terminés » en bas de liste.
+ */
 @Component({
   selector: 'app-etape-propositions',
-  imports: [ReactiveFormsModule, CotePipe],
+  imports: [ReactiveFormsModule, CotePipe, NgTemplateOutlet],
   templateUrl: './etape-propositions.html',
   styleUrl: './etape-propositions.scss',
 })
@@ -64,6 +72,22 @@ export class EtapePropositions {
       cochees: this.brouillon.propositionsCochees(),
     }),
   );
+  protected readonly partition = computed(() => separerTermines(this.groupesVisibles()));
+  protected readonly aJouer = computed(() => this.partition().aJouer);
+  protected readonly termines = computed(() => this.partition().termines);
+
+  /** Matchs dépliés à la main (clé = {@link cleMatch}) ; un match avec une proposition cochée est toujours déplié. */
+  protected readonly ouverts = this.brouillon.matchsOuverts;
+  protected readonly termineOuvert = this.brouillon.termineOuvert;
+  protected readonly termineAffiche = computed(
+    () => this.termineOuvert() || this.termines().some((g) => nombreCochees(g, this.brouillon.propositionsCochees()) > 0),
+  );
+  protected readonly toutEstOuvert = computed(
+    () =>
+      this.groupesVisibles().length > 0 &&
+      this.groupesVisibles().every((g) => this.estOuvert(g)) &&
+      (this.termines().length === 0 || this.termineAffiche()),
+  );
   protected readonly selectionsPerso = computed(() => this.brouillon.selections().filter((s) => s.propositionId === null));
   /** Sélections liées d'un ticket en édition dont la proposition n'est pas dans la liste affichée (autre journée). */
   protected readonly liesHorsListe = computed(() => {
@@ -84,6 +108,50 @@ export class EtapePropositions {
   constructor() {
     const minuteur = setInterval(() => this.maintenant.set(Date.now()), 30_000);
     inject(DestroyRef).onDestroy(() => clearInterval(minuteur));
+  }
+
+  protected nbCochees(g: PropositionsParMatch): number {
+    return nombreCochees(g, this.brouillon.propositionsCochees());
+  }
+
+  protected estOuvert(g: PropositionsParMatch): boolean {
+    return this.ouverts().has(cleMatch(g)) || this.nbCochees(g) > 0;
+  }
+
+  /** Plie / déplie un match ; sans effet tant qu'une de ses propositions est cochée. */
+  protected basculerMatch(g: PropositionsParMatch): void {
+    if (this.nbCochees(g) > 0) {
+      return;
+    }
+    const cle = cleMatch(g);
+    this.ouverts.update((ouverts) => {
+      const suivant = new Set(ouverts);
+      if (!suivant.delete(cle)) {
+        suivant.add(cle);
+      }
+      return suivant;
+    });
+  }
+
+  protected basculerTermines(): void {
+    if (!this.termines().some((g) => this.nbCochees(g) > 0)) {
+      this.termineOuvert.update((v) => !v);
+    }
+  }
+
+  /** « Tout déplier / Tout replier » : agit sur tous les matchs et sur la section des matchs terminés. */
+  protected toutBasculer(): void {
+    if (this.toutEstOuvert()) {
+      this.ouverts.set(new Set());
+      this.termineOuvert.set(false);
+    } else {
+      this.ouverts.set(new Set(this.groupesVisibles().map(cleMatch)));
+      this.termineOuvert.set(true);
+    }
+  }
+
+  protected libelleCochees(n: number): string {
+    return `${n} cochée${n > 1 ? 's' : ''}`;
   }
 
   protected cle(id: number): string {

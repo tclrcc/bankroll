@@ -38,7 +38,7 @@ export class EditionTicket {
   /** Propositions de la journée de jeu du ticket (pas forcément celle d'aujourd'hui). */
   protected readonly propositions = httpResource<PropositionsParMatch[]>(() => {
     const t = this.ticket();
-    return t ? `api/propositions?journee=${t.journeeJeu}` : undefined;
+    return t ? `api/propositions?journee=${t.journeeJeu}&sauf=${t.id}` : undefined;
   });
   protected readonly resume = httpResource<Resume>(() => 'api/bankroll/resume');
   protected readonly categories = httpResource<Categorie[]>(() => 'api/categories');

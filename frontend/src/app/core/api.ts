@@ -94,6 +94,8 @@ export interface Proposition {
   commentaire: string | null;
   surface: string | null;
   niveauCompetition: string | null;
+  /** Tickets non annulés qui contiennent déjà cette proposition (badge « Jouée ×n »). */
+  nbTicketsJoues: number;
 }
 
 export interface PropositionsParMatch {
@@ -122,7 +124,12 @@ export interface SelectionTicket {
   dateMatch: string | null;
   marche: string;
   choix: string;
+  /** Cote réellement prise chez Betclic. */
   cote: number;
+  /** Cote du journal au moment de la liaison ; null pour une sélection perso. */
+  coteProposee: number | null;
+  /** Variante « ou son remplaçant » (familles Buteur et Décisif) : le choix porte déjà le suffixe. */
+  remplacant: boolean;
   famille: string | null;
   resultat: ResultatSelection;
   resultatImporte: boolean;
@@ -177,7 +184,9 @@ export interface SelectionRequete {
   match?: string;
   marche?: string;
   choix?: string;
+  /** Cote réellement prise (pour une liée : prime sur la cote du journal). */
   cote?: number;
+  remplacant?: boolean;
 }
 
 export interface CreationTicketRequete {
@@ -206,6 +215,7 @@ export interface SelectionModifieeRequete {
   cote?: number;
   famille?: string | null;
   dateMatch?: string | null;
+  remplacant?: boolean;
 }
 
 export interface ModificationTicketRequete {

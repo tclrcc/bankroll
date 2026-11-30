@@ -1,17 +1,25 @@
 import { propositionsDuJour, proposition, groupe, rapportImport, selectionTicket } from '../testing/fixtures';
 import {
   SelectionChoisie,
+  avecRemplacant,
+  cleMatch,
   coteProduit,
   construireCreation,
   construireModification,
   depuisSelectionTicket,
   estRetiree,
+  familleAvecRemplacant,
   filtrerGroupes,
   libelleJour,
   libelleSynchro,
+  matchTermine,
   matchsConnus,
+  miseUneUnite,
+  nombreCochees,
   nombreRetirees,
   raccourcisMise,
+  sansRemplacant,
+  separerTermines,
   sportsDisponibles,
 } from './calculs-ticket';
 
@@ -25,6 +33,9 @@ function choisie(surcharge: Partial<SelectionChoisie>): SelectionChoisie {
     marche: 'Résultat',
     choix: 'PSG',
     cote: 1.54,
+    coteProposee: 1.54,
+    famille: 'Résultat',
+    remplacant: false,
     statutProposition: 'Principal',
     niveauPari: '✅',
     ...surcharge,
@@ -85,8 +96,10 @@ describe('calculs du formulaire Nouveau ticket', () => {
   });
 
   describe('raccourcis de mise', () => {
-    it('donne 1 u, 2 u, 5 € et 10 €', () => {
+    it('donne 0,25 u, 0,5 u, 1 u, 2 u, 5 € et 10 €', () => {
       expect(raccourcisMise(5)).toEqual([
+        { libelle: '0,25 u', montant: 1.25 },
+        { libelle: '0,5 u', montant: 2.5 },
         { libelle: '1 u', montant: 5 },
         { libelle: '2 u', montant: 10 },
         { libelle: '5 €', montant: 5 },
@@ -94,8 +107,67 @@ describe('calculs du formulaire Nouveau ticket', () => {
       ]);
     });
 
-    it('suit l’unité du mois (arrondie à 0,50 €)', () => {
-      expect(raccourcisMise(5.5).map((r) => r.montant)).toEqual([5.5, 11, 5, 10]);
+    it('suit l’unité du mois (arrondie à 0,50 €) et arrondit au centime HALF_UP', () => {
+      // 5,50 € : 0,25 u = 1,375 → 1,38 ; 0,5 u = 2,75
+      expect(raccourcisMise(5.5).map((r) => r.montant)).toEqual([1.38, 2.75, 5.5, 11, 5, 10]);
+      // 0,50 € : 0,25 u = 0,125 → 0,13
+      expect(raccourcisMise(0.5).map((r) => r.montant)).toEqual([0.13, 0.25, 0.5, 1, 5, 10]);
+      // 7,50 € : 0,25 u = 1,875 → 1,88
+      expect(raccourcisMise(7.5)[0].montant).toBe(1.88);
+    });
+
+    it('la mise par défaut est 1 unité', () => {
+      expect(miseUneUnite(5.5)).toBe(5.5);
+      expect(raccourcisMise(5.5)[2].montant).toBe(miseUneUnite(5.5));
+    });
+  });
+
+  describe('variante « + remplaçant »', () => {
+    it('ajoute « (ou son remplaçant) » une seule fois et le retire', () => {
+      expect(avecRemplacant('Nikola Krstovic')).toBe('Nikola Krstovic (ou son remplaçant)');
+      expect(avecRemplacant('Nikola Krstovic (ou son remplaçant)')).toBe('Nikola Krstovic (ou son remplaçant)');
+      expect(sansRemplacant('Nikola Krstovic (ou son remplaçant)')).toBe('Nikola Krstovic');
+      expect(sansRemplacant('Nikola Krstovic')).toBe('Nikola Krstovic');
+    });
+
+    it('ne concerne que les familles Buteur et Décisif', () => {
+      expect(familleAvecRemplacant('Buteur')).toBe(true);
+      expect(familleAvecRemplacant('Décisif')).toBe(true);
+      expect(familleAvecRemplacant(' decisif ')).toBe(true);
+      expect(familleAvecRemplacant('Résultat')).toBe(false);
+      expect(familleAvecRemplacant(null)).toBe(false);
+    });
+  });
+
+  describe('matchs terminés et cochés', () => {
+    const termine = groupe('Lecce - Atalanta', [
+      proposition(1, { resultat: 'GAGNE' }),
+      proposition(2, { resultat: 'PERDU' }),
+      proposition(3, { resultat: 'REMBOURSE' }),
+    ]);
+    const enCours = groupe('Milan - Inter', [proposition(4, { resultat: 'GAGNE' }), proposition(5, { resultat: 'EN_ATTENTE' })]);
+
+    it('un match est terminé quand toutes ses propositions ont un résultat G / P / R', () => {
+      expect(matchTermine(termine)).toBe(true);
+      expect(matchTermine(enCours)).toBe(false);
+      expect(matchTermine(groupe('Vide', []))).toBe(false);
+    });
+
+    it('sépare les matchs à jouer des matchs terminés en gardant l’ordre', () => {
+      const a = groupe('A - B', [proposition(6)]);
+      const { aJouer, termines } = separerTermines([termine, a, enCours]);
+      expect(aJouer.map((g) => g.match)).toEqual(['A - B', 'Milan - Inter']);
+      expect(termines.map((g) => g.match)).toEqual(['Lecce - Atalanta']);
+    });
+
+    it('compte les propositions cochées d’un match', () => {
+      expect(nombreCochees(termine, new Set([1, 3, 99]))).toBe(2);
+      expect(nombreCochees(enCours, new Set())).toBe(0);
+    });
+
+    it('identifie un match par date, sport, compétition et nom', () => {
+      expect(cleMatch(termine)).not.toBe(cleMatch({ ...termine, date: '2026-11-28' }));
+      expect(cleMatch(termine)).toBe(cleMatch({ ...termine }));
     });
   });
 
@@ -134,13 +206,13 @@ describe('calculs du formulaire Nouveau ticket', () => {
       motifDepassement: 'ignoré',
     };
 
-    it('envoie l’id seul pour une proposition et les champs complets pour une sélection perso', () => {
+    it('envoie l’id, la cote prise et le drapeau remplaçant pour une proposition, les champs complets pour une perso', () => {
       const requete = construireCreation(valeurs, [
         choisie({}),
         choisie({ cle: 'perso-1', propositionId: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, sport: null, competition: null }),
       ]);
       expect(requete.selections).toEqual([
-        { propositionId: 1 },
+        { propositionId: 1, cote: 1.54, remplacant: false },
         { sport: null, competition: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2 },
       ]);
     });
@@ -186,9 +258,9 @@ describe('calculs du formulaire Nouveau ticket', () => {
         depassementAccepte: false,
         motifDepassement: null,
         selections: [
-          { id: 40, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG corrigé', cote: 1.6 },
-          { id: 41, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2 },
-          { propositionId: 9 },
+          { id: 40, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG corrigé', cote: 1.6, remplacant: false },
+          { id: 41, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, remplacant: false },
+          { propositionId: 9, cote: 1.54, remplacant: false },
           { sport: 'Football', competition: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3 },
         ],
       });
@@ -202,6 +274,14 @@ describe('calculs du formulaire Nouveau ticket', () => {
   });
 
   describe('sélections existantes d’un ticket', () => {
+    it('reprend la cote prise, la cote du journal, la famille et le drapeau remplaçant', () => {
+      expect(
+        depuisSelectionTicket(
+          selectionTicket(40, { propositionId: 7, cote: 1.72, coteProposee: 1.83, famille: 'Buteur', remplacant: true }),
+        ),
+      ).toMatchObject({ cote: 1.72, coteProposee: 1.83, famille: 'Buteur', remplacant: true });
+    });
+
     it('une sélection liée reprend la clé de sa proposition, une perso une clé propre', () => {
       expect(depuisSelectionTicket(selectionTicket(40, { propositionId: 7, choix: 'PSG' }))).toMatchObject({
         cle: 'p-7',

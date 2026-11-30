@@ -25,31 +25,69 @@
   </label>
 }
 
-@for (g of groupesVisibles(); track g.date + g.sport + g.competition + g.match) {
-  <section class="carte match">
-    <h2 class="match-nom">{{ g.match }}</h2>
-    <p class="match-meta">
-      {{ g.sport }}@if (g.competition) { · {{ g.competition }}}
-      @if (jour(g.date); as j) { <span class="jour">{{ j }}</span> }
-    </p>
-    @for (p of g.propositions; track p.id) {
-      <label class="prop" [class.cochee]="brouillon.estChoisie(cle(p.id))" [class.retiree]="retiree(p.statutProposition)">
-        <input type="checkbox" [checked]="brouillon.estChoisie(cle(p.id))" (change)="brouillon.basculerProposition(g, p)" />
-        <span class="prop-corps">
-          <span class="prop-choix">{{ p.choix }}</span>
-          <span class="prop-marche">{{ p.marche }}</span>
-          <span class="prop-badges">
-            @if (p.statutProposition) { <span class="badge" [class.badge-principal]="p.statutProposition === 'Principal'">{{ p.statutProposition }}</span> }
-            @if (p.niveauPari) { <span class="badge">{{ p.niveauPari }}</span> }
-            @if (symboleResultat(p.resultat); as r) { <span class="badge resultat-{{ p.resultat }}" title="Résultat au journal">{{ r }}</span> }
-          </span>
+@if (groupesVisibles().length > 0) {
+  <button type="button" class="lien tout-basculer" (click)="toutBasculer()">
+    {{ toutEstOuvert() ? 'Tout replier' : 'Tout déplier' }}
+  </button>
+}
+
+<ng-template #match let-g>
+  <section class="carte match" [class.ouvert]="estOuvert(g)">
+    <button type="button" class="match-entete" [attr.aria-expanded]="estOuvert(g)" (click)="basculerMatch(g)">
+      <span class="fleche" aria-hidden="true">{{ estOuvert(g) ? '▾' : '▸' }}</span>
+      <span class="match-titre">
+        <span class="match-nom">{{ g.match }}</span>
+        <span class="match-meta">
+          {{ g.sport }}@if (g.competition) { · {{ g.competition }}}
+          @if (jour(g.date); as j) { <span class="jour">{{ j }}</span> }
         </span>
-        <span class="prop-cote">{{ p.cote | cote }}</span>
-      </label>
+      </span>
+      <span class="match-compte">
+        <span>{{ g.propositions.length }} proposition{{ g.propositions.length > 1 ? 's' : '' }}</span>
+        @if (nbCochees(g) > 0) { <strong class="cochees">{{ libelleCochees(nbCochees(g)) }}</strong> }
+      </span>
+    </button>
+    @if (estOuvert(g)) {
+      @for (p of g.propositions; track p.id) {
+        <label class="prop" [class.cochee]="brouillon.estChoisie(cle(p.id))" [class.retiree]="retiree(p.statutProposition)" [class.jouee]="p.nbTicketsJoues > 0">
+          <input type="checkbox" [checked]="brouillon.estChoisie(cle(p.id))" (change)="brouillon.basculerProposition(g, p)" />
+          <span class="prop-corps">
+            <span class="prop-choix">{{ p.choix }}</span>
+            <span class="prop-marche">{{ p.marche }}</span>
+            <span class="prop-badges">
+              @if (p.statutProposition) { <span class="badge" [class.badge-principal]="p.statutProposition === 'Principal'">{{ p.statutProposition }}</span> }
+              @if (p.niveauPari) { <span class="badge">{{ p.niveauPari }}</span> }
+              @if (symboleResultat(p.resultat); as r) { <span class="badge resultat-{{ p.resultat }}" title="Résultat au journal">{{ r }}</span> }
+              @if (p.nbTicketsJoues > 0) { <span class="badge badge-jouee" title="Tickets non annulés qui la contiennent">Jouée ×{{ p.nbTicketsJoues }}</span> }
+            </span>
+          </span>
+          <span class="prop-cote">{{ p.cote | cote }}</span>
+        </label>
+      }
     }
   </section>
+</ng-template>
+
+@for (g of aJouer(); track g.date + g.sport + g.competition + g.match) {
+  <ng-container [ngTemplateOutlet]="match" [ngTemplateOutletContext]="{ $implicit: g }" />
 } @empty {
-  <p class="vide">Aucune proposition pour cette journée. Synchronisez le journal ou ajoutez une sélection perso.</p>
+  @if (termines().length === 0) {
+    <p class="vide">Aucune proposition pour cette journée. Synchronisez le journal ou ajoutez une sélection perso.</p>
+  }
+}
+
+@if (termines().length > 0) {
+  <section class="termines">
+    <button type="button" class="termines-entete" [attr.aria-expanded]="termineAffiche()" (click)="basculerTermines()">
+      <span class="fleche" aria-hidden="true">{{ termineAffiche() ? '▾' : '▸' }}</span>
+      Matchs terminés ({{ termines().length }})
+    </button>
+    @if (termineAffiche()) {
+      @for (g of termines(); track g.date + g.sport + g.competition + g.match) {
+        <ng-container [ngTemplateOutlet]="match" [ngTemplateOutletContext]="{ $implicit: g }" />
+      }
+    }
+  </section>
 }
 
 @if (selectionsPerso().length > 0) {

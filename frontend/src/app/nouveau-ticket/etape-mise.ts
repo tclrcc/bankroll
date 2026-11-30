@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -10,7 +10,7 @@ import { CotePipe, EurosPipe, formatEuros, lireDecimal, saisieParisVersInstant, 
 import { Preferences } from '../core/preferences';
 import { Toast } from '../core/toast';
 import { Brouillon } from './brouillon';
-import { SelectionChoisie, construireCreation, construireModification, raccourcisMise } from './calculs-ticket';
+import { SelectionChoisie, construireCreation, construireModification, familleAvecRemplacant, miseUneUnite, raccourcisMise } from './calculs-ticket';
 import { EtatMise } from './etat-mise';
 
 const RESSENTIS: { valeur: Ressenti; libelle: string }[] = [
@@ -19,8 +19,14 @@ const RESSENTIS: { valeur: Ressenti; libelle: string }[] = [
   { valeur: 'SANS_AVIS', libelle: 'Sans avis' },
 ];
 
+/** Cote saisie valide : au moins 1,01 (SPEC §4.3). */
+function coteSaisieValide(texte: string): boolean {
+  return (lireDecimal(texte) ?? 0) >= 1.01;
+}
+
 /**
- * Étape 2 (SPEC §8) : cote finale pré-remplie, mise, catégorie, freebet, ressenti, note ; gestion du 409.
+ * Étape 2 (SPEC §8) : cote prise par sélection (éditable, pré-remplie avec la cote du journal), variante « + remplaçant »,
+ * cote finale pré-remplie, mise, catégorie, freebet, ressenti, note ; gestion du 409.
  * La mise par défaut est la dernière mise de la catégorie choisie, sinon 1 unité ; elle suit la catégorie tant que
  * Tony ne l'a pas modifiée. La saisie vit dans {@link EtatMise} : elle survit à un passage par l'étape 1.
  */
@@ -61,7 +67,6 @@ export class EtapeMise {
   private readonly valeurs = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   protected readonly mise = computed(() => lireDecimal(this.valeurs().mise));
   protected readonly cote = computed(() => lireDecimal(this.valeurs().coteFinale));
-  protected readonly miseActive = computed(() => this.raccourcis().find((r) => r.montant === this.mise())?.libelle ?? null);
   protected readonly gainPossible = computed(() => {
     const mise = this.mise();
     const cote = this.cote();
@@ -83,20 +88,24 @@ export class EtapeMise {
   );
   protected readonly coteProduit = this.brouillon.coteProduit;
 
+  /** Texte en cours de saisie dans la cote d'une sélection (clé = clé de la sélection) ; absent = valeur du brouillon. */
+  protected readonly textesCote = signal<Record<string, string>>({});
+  protected readonly champsCote = viewChildren<ElementRef<HTMLInputElement>>('coteSelection');
+  protected readonly aCoteSelectionInvalide = computed(() => this.brouillon.selections().some((s) => this.coteInvalide(s)));
+
   /** Correction d'une sélection existante (édition) : clé de la ligne ouverte et petit formulaire. */
   protected readonly correction = signal<string | null>(null);
   protected readonly formCorrection = inject(NonNullableFormBuilder).group({
     match: ['', Validators.required],
     marche: ['', Validators.required],
     choix: ['', Validators.required],
-    cote: ['', [Validators.required, (c: { value: string }) => ((lireDecimal(c.value) ?? 0) >= 1.01 ? null : { cote: true })]],
   });
   protected readonly coteModifiee = computed(
     () => this.cote() !== null && this.coteProduit() !== null && this.cote() !== this.coteProduit(),
   );
   protected readonly peutEnregistrer = computed(() => {
     const v = this.valeurs();
-    if (this.enCours() || this.form.invalid) {
+    if (this.enCours() || this.form.invalid || this.aCoteSelectionInvalide()) {
       return false;
     }
     return this.depassements().length === 0 || (v.depassementAccepte === true && (v.motifDepassement ?? '').trim() !== '');
@@ -125,7 +134,7 @@ export class EtapeMise {
       const unite = this.unite();
       const categories = this.categories();
       if (this.form.controls.mise.value === '' && unite > 0) {
-        this.form.controls.mise.setValue(versSaisie(raccourcisMise(unite)[0].montant));
+        this.form.controls.mise.setValue(versSaisie(miseUneUnite(unite)));
       }
       if (this.form.controls.categorieId.value === 0 && categories.length > 0) {
         const derniere = this.preferences.derniereCategorie();
@@ -144,12 +153,85 @@ export class EtapeMise {
 
   /** 1 unité : mise des catégories sans ticket (ou si la recherche du dernier ticket échoue). */
   private miseParDefaut(): number {
-    return raccourcisMise(this.unite())[0].montant;
+    return miseUneUnite(this.unite());
   }
 
   protected choisirMise(montant: number): void {
     this.etat.miseManuelle.set(true);
     this.form.controls.mise.setValue(versSaisie(montant));
+  }
+
+  protected texteCote(s: SelectionChoisie): string {
+    return this.textesCote()[s.cle] ?? versSaisie(s.cote);
+  }
+
+  protected coteInvalide(s: SelectionChoisie): boolean {
+    const texte = this.textesCote()[s.cle];
+    return texte !== undefined && !coteSaisieValide(texte);
+  }
+
+  /**
+   * Cote réellement prise d'une sélection. Pour un simple, cote de la sélection et cote finale restent synchronisées ;
+   * pour un combiné, la cote finale pré-remplie suit le produit, sauf si elle a été saisie à la main (§5.4).
+   */
+  protected saisirCote(s: SelectionChoisie, texte: string): void {
+    this.textesCote.update((textes) => ({ ...textes, [s.cle]: texte }));
+    const valeur = lireDecimal(texte);
+    if (valeur === null || valeur < 1.01) {
+      return;
+    }
+    this.brouillon.changerCote(s.cle, valeur);
+    if (this.brouillon.selections().length === 1) {
+      this.form.controls.coteFinale.setValue(versSaisie(valeur));
+    }
+  }
+
+  /** Quitte le champ : une saisie valide est réaffichée au format normal (1,7 → 1,70 n'est pas imposé, 1.7 → 1,7). */
+  protected finirCote(s: SelectionChoisie): void {
+    if (!this.coteInvalide(s)) {
+      this.oublierTexte(s.cle);
+    }
+  }
+
+  private oublierTexte(cle: string): void {
+    this.textesCote.update((textes) => {
+      const { [cle]: _oublie, ...reste } = textes;
+      return reste;
+    });
+  }
+
+  /**
+   * Cote finale saisie à la main : elle n'est plus recalculée (règle du lot 6). Pour un simple, elle devient aussi la
+   * cote de la sélection (synchronisation dans les deux sens).
+   */
+  protected saisirCoteFinale(texte: string): void {
+    this.etat.coteManuelle.set(true);
+    const selections = this.brouillon.selections();
+    const valeur = lireDecimal(texte);
+    if (selections.length === 1 && valeur !== null && valeur >= 1.01) {
+      this.brouillon.changerCote(selections[0].cle, valeur);
+      this.oublierTexte(selections[0].cle);
+    }
+  }
+
+  protected remplacable(s: SelectionChoisie): boolean {
+    return s.propositionId !== null && familleAvecRemplacant(s.famille);
+  }
+
+  /** « + remplaçant » : ajoute « (ou son remplaçant) » au choix et met le focus sur la cote (elle change souvent). */
+  protected basculerRemplacant(s: SelectionChoisie): void {
+    const activer = !s.remplacant;
+    this.brouillon.basculerRemplacant(s.cle);
+    if (activer) {
+      afterNextRender(
+        () => {
+          const champ = this.champsCote().find((c) => c.nativeElement.dataset['cle'] === s.cle)?.nativeElement;
+          champ?.focus();
+          champ?.select();
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   /** Remet la cote pré-remplie et la laisse de nouveau suivre les sélections. */
@@ -164,7 +246,7 @@ export class EtapeMise {
   }
 
   protected ouvrirCorrection(s: SelectionChoisie): void {
-    this.formCorrection.setValue({ match: s.match, marche: s.marche, choix: s.choix, cote: versSaisie(s.cote) });
+    this.formCorrection.setValue({ match: s.match, marche: s.marche, choix: s.choix });
     this.correction.set(s.cle);
   }
 
@@ -179,7 +261,6 @@ export class EtapeMise {
       match: v.match.trim(),
       marche: v.marche.trim(),
       choix: v.choix.trim(),
-      cote: lireDecimal(v.cote)!,
     });
     this.correction.set(null);
   }

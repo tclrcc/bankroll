@@ -27,6 +27,7 @@ export function proposition(id: number, surcharge: Partial<Proposition> = {}): P
     commentaire: null,
     surface: null,
     niveauCompetition: null,
+    nbTicketsJoues: 0,
     ...surcharge,
   };
 }
@@ -106,6 +107,8 @@ export function selectionTicket(id: number, surcharge: Partial<SelectionTicket> 
     marche: 'Résultat',
     choix: `Choix ${id}`,
     cote: 1.5,
+    coteProposee: null,
+    remplacant: false,
     famille: null,
     resultat: 'EN_ATTENTE',
     resultatImporte: false,

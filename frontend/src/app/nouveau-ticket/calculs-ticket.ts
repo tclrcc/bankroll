@@ -1,6 +1,7 @@
 import {
   CreationTicketRequete,
   ModificationTicketRequete,
+  Proposition,
   PropositionsParMatch,
   RapportImport,
   Ressenti,
@@ -20,7 +21,13 @@ export interface SelectionChoisie {
   match: string;
   marche: string;
   choix: string;
+  /** Cote réellement prise : pré-remplie avec celle du journal, éditable à l'étape 2. */
   cote: number;
+  /** Cote du journal au moment de la liaison ; null pour une sélection perso. */
+  coteProposee: number | null;
+  famille: string | null;
+  /** Variante « ou son remplaçant » : le choix porte le suffixe (familles Buteur et Décisif seulement). */
+  remplacant: boolean;
   statutProposition: string | null;
   niveauPari: string | null;
   /** Id de la sélection existante (édition d'un ticket) ; absent pour une sélection ajoutée dans le brouillon. */
@@ -43,9 +50,38 @@ export function depuisSelectionTicket(s: SelectionTicket): SelectionChoisie {
     marche: s.marche,
     choix: s.choix,
     cote: s.cote,
+    coteProposee: s.coteProposee,
+    famille: s.famille,
+    remplacant: s.remplacant,
     statutProposition: s.statutProposition,
     niveauPari: s.niveauPari,
   };
+}
+
+export const SUFFIXE_REMPLACANT = ' (ou son remplaçant)';
+
+/** « Krstovic » → « Krstovic (ou son remplaçant) » (une seule fois). Même règle que `Remplacant` côté serveur. */
+export function avecRemplacant(choix: string): string {
+  const propre = choix.trim();
+  return propre.toLowerCase().endsWith(SUFFIXE_REMPLACANT.trim()) ? propre : propre + SUFFIXE_REMPLACANT;
+}
+
+/** « Krstovic (ou son remplaçant) » → « Krstovic ». */
+export function sansRemplacant(choix: string): string {
+  const propre = choix.trim();
+  return propre.toLowerCase().endsWith(SUFFIXE_REMPLACANT.trim())
+    ? propre.slice(0, propre.length - SUFFIXE_REMPLACANT.length + 1).trim()
+    : propre;
+}
+
+/** Familles du journal qui proposent la bascule « + remplaçant » : Buteur et Décisif (sans casse ni accent). */
+export function familleAvecRemplacant(famille: string | null | undefined): boolean {
+  const f = (famille ?? '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toLowerCase();
+  return f === 'buteur' || f === 'decisif';
 }
 
 export function cleProposition(id: number): string {
@@ -80,6 +116,32 @@ export function filtrerGroupes(groupes: readonly PropositionsParMatch[], filtre:
       ),
     }))
     .filter((g) => g.propositions.length > 0);
+}
+
+/** Identité d'un match de la liste (un même nom peut revenir un autre jour ou dans une autre compétition). */
+export function cleMatch(g: Pick<PropositionsParMatch, 'date' | 'sport' | 'competition' | 'match'>): string {
+  return `${g.date}|${g.sport ?? ''}|${g.competition ?? ''}|${g.match}`;
+}
+
+/** Match terminé : toutes ses propositions ont un résultat G / P / R au journal. */
+export function matchTermine(g: PropositionsParMatch): boolean {
+  return g.propositions.length > 0 && g.propositions.every((p) => p.resultat !== 'EN_ATTENTE');
+}
+
+/** Sépare les matchs à jouer des matchs terminés (section repliée en bas de liste) ; l'ordre est conservé. */
+export function separerTermines(groupes: readonly PropositionsParMatch[]): {
+  aJouer: PropositionsParMatch[];
+  termines: PropositionsParMatch[];
+} {
+  return {
+    aJouer: groupes.filter((g) => !matchTermine(g)),
+    termines: groupes.filter((g) => matchTermine(g)),
+  };
+}
+
+/** Nombre de propositions du match déjà cochées. */
+export function nombreCochees(g: PropositionsParMatch, cochees: ReadonlySet<number>): number {
+  return g.propositions.filter((p) => cochees.has(p.id)).length;
 }
 
 export function nombreRetirees(groupes: readonly PropositionsParMatch[]): number {
@@ -146,15 +208,27 @@ export interface Raccourci {
   montant: number;
 }
 
-/** Raccourcis de mise (SPEC §8) : 1 u, 2 u, 5 €, 10 €. */
+/** `fraction` d'unité en euros, arrondie au centime HALF_UP (calcul en entiers : pas d'erreur de flottant). */
+function fractionUnite(unite: number, numerateur: number, denominateur: number): number {
+  const centimes = Math.round(unite * 100);
+  return Math.floor((centimes * numerateur + denominateur / 2) / denominateur) / 100;
+}
+
+/** Raccourcis de mise (SPEC §8) : 0,25 u, 0,5 u, 1 u, 2 u, 5 €, 10 €, arrondis au centime HALF_UP. */
 export function raccourcisMise(unite: number): Raccourci[] {
-  const euros = (n: number) => Math.round(n * 100) / 100;
   return [
-    { libelle: '1 u', montant: euros(unite) },
-    { libelle: '2 u', montant: euros(unite * 2) },
+    { libelle: '0,25 u', montant: fractionUnite(unite, 25, 100) },
+    { libelle: '0,5 u', montant: fractionUnite(unite, 50, 100) },
+    { libelle: '1 u', montant: fractionUnite(unite, 1, 1) },
+    { libelle: '2 u', montant: fractionUnite(unite, 2, 1) },
     { libelle: '5 €', montant: 5 },
     { libelle: '10 €', montant: 10 },
   ];
+}
+
+/** Mise par défaut : 1 unité. */
+export function miseUneUnite(unite: number): number {
+  return fractionUnite(unite, 1, 1);
 }
 
 /** Cote pré-remplie du combiné (SPEC §5.4) ; null tant qu'aucune sélection n'est choisie. */
@@ -174,7 +248,10 @@ export interface ValeursTicket {
   motifDepassement: string;
 }
 
-/** Corps de {@code POST /api/tickets} : proposition liée = son id seul (le serveur copie le snapshot). */
+/**
+ * Corps de {@code POST /api/tickets} : proposition liée = son id (le serveur copie le snapshot) + la cote réellement
+ * prise et la variante « remplaçant ».
+ */
 export function construireCreation(
   valeurs: ValeursTicket,
   selections: readonly SelectionChoisie[],
@@ -191,7 +268,7 @@ export function construireCreation(
     motifDepassement: valeurs.depassementAccepte ? valeurs.motifDepassement.trim() || null : null,
     selections: selections.map<SelectionRequete>((s) =>
       s.propositionId !== null
-        ? { propositionId: s.propositionId }
+        ? { propositionId: s.propositionId, cote: s.cote, remplacant: s.remplacant }
         : { sport: s.sport, competition: s.competition, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote },
     ),
   };
@@ -205,7 +282,7 @@ export interface ValeursModification extends ValeursTicket {
 /**
  * Corps de {@code PUT /api/tickets/{id}} : liste complète des sélections dans l'ordre. Une sélection existante est
  * envoyée avec son id et ses champs corrigeables (le lien à la proposition ne se change pas) ; une nouvelle
- * proposition par son id seul ; une nouvelle sélection perso avec ses champs complets.
+ * proposition par son id, sa cote et sa variante remplaçant ; une nouvelle sélection perso avec ses champs complets.
  */
 export function construireModification(
   valeurs: ValeursModification,
@@ -224,9 +301,9 @@ export function construireModification(
     motifDepassement: valeurs.depassementAccepte ? valeurs.motifDepassement.trim() || null : null,
     selections: selections.map<SelectionModifieeRequete>((s) =>
       s.id != null
-        ? { id: s.id, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote }
+        ? { id: s.id, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote, remplacant: s.remplacant }
         : s.propositionId !== null
-          ? { propositionId: s.propositionId }
+          ? { propositionId: s.propositionId, cote: s.cote, remplacant: s.remplacant }
           : { sport: s.sport, competition: s.competition, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote },
     ),
   };

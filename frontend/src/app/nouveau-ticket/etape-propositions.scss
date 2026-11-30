@@ -39,18 +39,88 @@
 
 .match {
   margin-bottom: 0.75rem;
-  padding: 0.75rem 0.75rem 0.25rem;
+  padding: 0.25rem 0.75rem;
+}
+
+h2.match-nom {
+  margin: 0.5rem 0 0.4rem;
+}
+
+.tout-basculer {
+  display: block;
+  margin: 0 0 0.5rem auto;
+  min-height: 2.5rem;
+}
+
+.match-entete {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fleche {
+  width: 1.2rem;
+  color: var(--texte-doux);
+  text-align: center;
+}
+
+.match-titre {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .match-nom {
-  margin: 0;
   font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .match-meta {
-  margin: 0.1rem 0 0.4rem;
   color: var(--texte-doux);
   font-size: 0.88rem;
+}
+
+.match-compte {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+  white-space: nowrap;
+
+  .cochees {
+    color: var(--accent);
+  }
+}
+
+.termines {
+  margin-bottom: 0.75rem;
+}
+
+.termines-entete {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--texte-doux);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
 }
 
 .jour {
@@ -80,6 +150,14 @@
 
   &.cochee {
     background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  &.jouee {
+    opacity: 0.6;
+
+    &.cochee {
+      opacity: 1;
+    }
   }
 
   &.retiree {
@@ -117,6 +195,11 @@
   font-size: 1.25rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+.badge-jouee {
+  border: 1px solid var(--bordure);
+  background: transparent;
 }
 
 .badge-principal {

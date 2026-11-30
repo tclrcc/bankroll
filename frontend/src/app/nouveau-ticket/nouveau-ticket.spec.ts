@@ -5,9 +5,9 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
-import { ResumeConfigure } from '../core/api';
+import { PropositionsParMatch, ResumeConfigure } from '../core/api';
 import { Toast } from '../core/toast';
-import { CATEGORIES, norm, propositionsDuJour, rapportImport, resume, selectionTicket, ticket } from '../testing/fixtures';
+import { CATEGORIES, groupe, norm, proposition, propositionsDuJour, rapportImport, resume, selectionTicket, ticket } from '../testing/fixtures';
 import { NouveauTicket } from './nouveau-ticket';
 
 @Component({ template: 'accueil' })
@@ -46,15 +46,27 @@ describe('Nouveau ticket', () => {
   const qa = <T extends HTMLElement>(sel: string) => [...racine().querySelectorAll<T>(sel)];
 
   async function ouvrir(
-    options: { uniteDuMois?: number; dernier?: ReturnType<typeof rapportImport> | null; resume?: Partial<ResumeConfigure> } = {},
+    options: {
+      uniteDuMois?: number;
+      dernier?: ReturnType<typeof rapportImport> | null;
+      resume?: Partial<ResumeConfigure>;
+      propositions?: PropositionsParMatch[];
+    } = {},
   ) {
     await harness.navigateByUrl('/nouveau-ticket', NouveauTicket);
     TestBed.tick();
-    http.expectOne('api/propositions').flush(propositionsDuJour());
+    http.expectOne('api/propositions').flush(options.propositions ?? propositionsDuJour());
     http.expectOne('api/bankroll/resume').flush(resume({ uniteDuMois: options.uniteDuMois ?? 5, ...options.resume }));
     http.expectOne('api/categories?actives=true').flush(CATEGORIES);
     http.expectOne('api/import/dernier').flush(options.dernier === undefined ? rapportImport() : options.dernier);
     await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
+  /** Liste dépliée sans compter de tap : les tests qui ne portent pas sur les plis partent de cet état. */
+  async function ouvrirDeplie(options: Parameters<typeof ouvrir>[0] = {}) {
+    await ouvrir(options);
+    q<HTMLButtonElement>('.tout-basculer')!.click();
     harness.detectChanges();
   }
 
@@ -121,7 +133,7 @@ describe('Nouveau ticket', () => {
 
   describe('étape 1 : propositions', () => {
     it('groupe les propositions par match avec statut, niveau, marché, choix et cote', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
 
       expect(qa('.match-nom').map((e) => e.textContent)).toEqual(['PSG - OM', 'Lyon - Nice', 'Gojo - Humbert']);
       const psg = ligne('PSG')!;
@@ -132,7 +144,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('masque les propositions retirées, avec une bascule pour les afficher', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       expect(ligne('Score 2-1')).toBeUndefined();
 
       await taper(q<HTMLInputElement>('.bascule input'));
@@ -144,7 +156,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('filtre par sport', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(bouton('Tennis'));
       expect(qa('.match-nom').map((e) => e.textContent)).toEqual(['Gojo - Humbert']);
       await taper(bouton('Tous'));
@@ -152,7 +164,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('désactive « Continuer » sans sélection, puis affiche le compte et la cote du combiné', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       expect(bouton('Continuer')!.disabled).toBe(true);
 
       await taper(case$('PSG'));
@@ -166,7 +178,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('ajoute une sélection perso avec autocomplétion des matchs du jour', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(bouton('+ Sélection perso'));
 
       const options = qa<HTMLOptionElement>('datalist option').map((o) => o.value);
@@ -184,7 +196,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('refuse une sélection perso incomplète ou à cote < 1,01', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(bouton('+ Sélection perso'));
       saisir(q<HTMLInputElement>('input[formcontrolname=match]')!, 'Brest - Lens');
       saisir(q<HTMLInputElement>('input[formcontrolname=marche]')!, 'Résultat');
@@ -196,19 +208,139 @@ describe('Nouveau ticket', () => {
     });
   });
 
+  describe('étape 1 : matchs pliés, terminés et déjà joués', () => {
+    const enteteMatch = (nom: string) => qa<HTMLButtonElement>('.match-entete').find((b) => norm(b.textContent).includes(nom));
+    const coches = () => qa<HTMLInputElement>('label.prop input:checked');
+
+    it('plie tous les matchs par défaut avec match, compétition, nombre de propositions et de cochées', async () => {
+      await ouvrir();
+
+      expect(qa('label.prop')).toHaveLength(0);
+      const psg = norm(enteteMatch('PSG - OM')!.textContent);
+      expect(psg).toContain('Football · Ligue 1');
+      expect(psg).toContain('2 propositions'); // la retirée est masquée
+      expect(psg).not.toContain('cochée');
+      expect(norm(enteteMatch('Lyon - Nice')!.textContent)).toContain('1 proposition');
+      expect(enteteMatch('PSG - OM')!.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('une flèche déplie un match, et le replie', async () => {
+      await ouvrir();
+
+      await taper(enteteMatch('Lyon - Nice'));
+      expect(qa('label.prop')).toHaveLength(1);
+      expect(enteteMatch('Lyon - Nice')!.getAttribute('aria-expanded')).toBe('true');
+
+      await taper(enteteMatch('Lyon - Nice'));
+      expect(qa('label.prop')).toHaveLength(0);
+    });
+
+    it('« Tout déplier / Tout replier » agit sur tous les matchs', async () => {
+      await ouvrir();
+
+      await taper(bouton('Tout déplier'));
+      expect(qa('label.prop')).toHaveLength(4); // la retirée reste masquée
+      expect(bouton('Tout replier')).toBeTruthy();
+
+      await taper(bouton('Tout replier'));
+      expect(qa('label.prop')).toHaveLength(0);
+      expect(bouton('Tout déplier')).toBeTruthy();
+    });
+
+    it('un match reste déplié tant qu’une de ses propositions est cochée, et le compte', async () => {
+      await ouvrir();
+      await taper(enteteMatch('PSG - OM'));
+      await taper(case$('PSG'));
+      expect(norm(enteteMatch('PSG - OM')!.textContent)).toContain('1 cochée');
+
+      await taper(bouton('Tout déplier'));
+      await taper(bouton('Tout replier'));
+      expect(qa('label.prop')).toHaveLength(2); // PSG - OM reste ouvert (2 propositions visibles), les autres sont repliés
+      expect(coches()).toHaveLength(1);
+
+      await taper(enteteMatch('PSG - OM')); // sans effet : une proposition est cochée
+      expect(qa('label.prop').length).toBeGreaterThan(0);
+
+      await taper(case$('PSG')); // décochée : le match reste ouvert tel que Tony l'a laissé
+      expect(norm(enteteMatch('PSG - OM')!.textContent)).not.toContain('cochée');
+    });
+
+    it('range les matchs dont toutes les propositions ont un résultat dans « Matchs terminés (n) », replié', async () => {
+      const termine = groupe('Lecce - Atalanta', [
+        proposition(10, { choix: 'Krstovic', resultat: 'GAGNE', famille: 'Buteur' }),
+        proposition(11, { choix: 'Moins de 3,5 buts', resultat: 'PERDU' }),
+      ]);
+      const partiel = groupe('Milan - Inter', [proposition(12, { resultat: 'REMBOURSE' }), proposition(13)]);
+      await ouvrir({ propositions: [termine, partiel] });
+
+      expect(qa('.match-entete').map((b) => norm(b.textContent))).toEqual([expect.stringContaining('Milan - Inter')]);
+      expect(q('.termines-entete')!.textContent).toContain('Matchs terminés (1)');
+      expect(q('.termines-entete')!.getAttribute('aria-expanded')).toBe('false');
+      expect(enteteMatch('Lecce - Atalanta')).toBeUndefined(); // replié : le match n'est pas encore dans le DOM
+
+      await taper(q('.termines-entete'));
+      expect(enteteMatch('Lecce - Atalanta')).toBeTruthy();
+      // La section est après les matchs à jouer.
+      const ordre = qa('.match-entete').map((b) => norm(b.textContent));
+      expect(ordre[0]).toContain('Milan - Inter');
+      expect(ordre[1]).toContain('Lecce - Atalanta');
+    });
+
+    it('« Tout déplier » ouvre aussi la section des matchs terminés', async () => {
+      const termine = groupe('Lecce - Atalanta', [proposition(10, { resultat: 'GAGNE' })]);
+      await ouvrir({ propositions: [termine, groupe('Milan - Inter', [proposition(13)])] });
+
+      await taper(bouton('Tout déplier'));
+      expect(qa('label.prop')).toHaveLength(2);
+      await taper(bouton('Tout replier'));
+      expect(qa('label.prop')).toHaveLength(0);
+      expect(q('.termines-entete')!.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('la section des matchs terminés reste ouverte tant qu’une de ses propositions est cochée', async () => {
+      const termine = groupe('Lecce - Atalanta', [proposition(10, { resultat: 'GAGNE', choix: 'Krstovic' })]);
+      await ouvrir({ propositions: [termine] });
+      await taper(q('.termines-entete'));
+      await taper(enteteMatch('Lecce - Atalanta'));
+      await taper(case$('Krstovic'));
+      await taper(bouton('Tout replier'));
+
+      expect(q('.termines-entete')!.getAttribute('aria-expanded')).toBe('true');
+      expect(case$('Krstovic')?.checked).toBe(true);
+    });
+
+    it('marque « Jouée ×n » une proposition déjà dans des tickets, grisée mais toujours cochable', async () => {
+      const g = groupe('PSG - OM', [
+        proposition(1, { choix: 'PSG', nbTicketsJoues: 2 }),
+        proposition(2, { choix: 'Les deux marquent', marche: 'Buts', nbTicketsJoues: 0 }),
+      ]);
+      await ouvrir({ propositions: [g] });
+      await taper(bouton('Tout déplier'));
+
+      expect(norm(ligne('PSG')!.textContent)).toContain('Jouée ×2');
+      expect(ligne('PSG')!.classList).toContain('jouee');
+      expect(norm(ligne('Les deux marquent')!.textContent)).not.toContain('Jouée');
+      expect(ligne('Les deux marquent')!.classList).not.toContain('jouee');
+
+      await taper(case$('PSG'));
+      expect(case$('PSG')!.checked).toBe(true);
+      expect(norm(q('.barre-bas')?.textContent)).toContain('1 sélection');
+    });
+  });
+
   describe('synchronisation du journal', () => {
     it('affiche « Journal synchronisé il y a X min »', async () => {
-      await ouvrir({ dernier: rapportImport({ date: new Date(Date.now() - 4 * 60_000).toISOString() }) });
+      await ouvrirDeplie({ dernier: rapportImport({ date: new Date(Date.now() - 4 * 60_000).toISOString() }) });
       expect(norm(q('.synchro-texte')?.textContent)).toBe('Journal synchronisé il y a 4 min');
     });
 
     it('indique qu’aucune synchronisation n’a eu lieu (204)', async () => {
-      await ouvrir({ dernier: null });
+      await ouvrirDeplie({ dernier: null });
       expect(norm(q('.synchro-texte')?.textContent)).toBe('Journal jamais synchronisé');
     });
 
     it('synchronise puis recharge les propositions et le dernier import', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(bouton('Synchroniser'));
       http.expectOne({ method: 'POST', url: 'api/import/journal' }).flush(rapportImport({ creees: 3, misesAJour: 1 }));
       TestBed.tick();
@@ -221,7 +353,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('garde la sélection en cours pendant le rechargement', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await taper(bouton('Synchroniser'));
       http.expectOne('api/import/journal').flush(rapportImport());
@@ -235,7 +367,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('explique le 409 « déjà en cours »', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(bouton('Synchroniser'));
       http
         .expectOne('api/import/journal')
@@ -251,7 +383,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('explique le 502 (Google Sheets injoignable)', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(bouton('Synchroniser'));
       http
         .expectOne('api/import/journal')
@@ -269,10 +401,11 @@ describe('Nouveau ticket', () => {
   });
 
   describe('scénario : combiné de 3 propositions', () => {
-    it('s’enregistre en 5 taps sur l’écran (6 avec « + Ticket » de l’accueil), sans rien saisir', async () => {
+    it('s’enregistre en 6 taps sur l’écran (7 avec « + Ticket » de l’accueil), sans rien saisir', async () => {
       await ouvrir();
 
-      // Étape 1 : 3 cases.
+      // Étape 1 : « Tout déplier » (matchs pliés par défaut), puis 3 cases.
+      await taper(bouton('Tout déplier'));
       await taper(case$('PSG'));
       await taper(case$('Plus de 2,5 buts'));
       await taper(case$('Les deux marquent'));
@@ -296,18 +429,22 @@ describe('Nouveau ticket', () => {
         note: null,
         depassementAccepte: false,
         motifDepassement: null,
-        selections: [{ propositionId: 1 }, { propositionId: 2 }, { propositionId: 3 }],
+        selections: [
+          { propositionId: 1, cote: 1.54, remplacant: false },
+          { propositionId: 2, cote: 1.5, remplacant: false },
+          { propositionId: 3, cote: 2, remplacant: false },
+        ],
       });
       requete.flush({ ticket: { mise: 5 }, avertissements: [] });
       await harness.fixture.whenStable();
 
-      expect(taps).toBe(5);
+      expect(taps).toBe(6);
       expect(TestBed.inject(Router).url).toBe('/');
       expect(TestBed.inject(Toast).message()?.texte).toBe('Ticket enregistré');
     });
 
     it('utilise le raccourci de mise choisi, la cote éditée et la catégorie / le ressenti / la note', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await taper(case$('Les deux marquent'));
       await continuer();
@@ -343,7 +480,7 @@ describe('Nouveau ticket', () => {
 
     it('reprend la dernière catégorie utilisée', async () => {
       localStorage.setItem('bankroll.derniereCategorie', '2');
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer(2);
       expect(q<HTMLSelectElement>('select')!.selectedOptions[0].textContent).toBe('Fun');
@@ -355,7 +492,7 @@ describe('Nouveau ticket', () => {
 
     it('le bouton retour ramène à l’étape 1 en gardant les sélections', async () => {
       TestBed.inject(Router).setUpLocationChangeListener(); // le harnais ne l'installe pas : sans lui, l'historique est muet
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       expect(q('app-etape-mise')).toBeTruthy();
@@ -369,9 +506,217 @@ describe('Nouveau ticket', () => {
     });
   });
 
+  describe('étape 2 : raccourcis de mise', () => {
+    it('propose 0,25 u · 0,5 u · 1 u · 2 u · 5 € · 10 €', async () => {
+      await ouvrirDeplie();
+      await taper(case$('PSG'));
+      await continuer();
+
+      expect(qa('.puces[aria-label="Raccourcis de mise"] .puce').map((b) => norm(b.textContent).split(' ').slice(0, 2).join(' '))).toEqual([
+        '0,25 u',
+        '0,5 u',
+        '1 u',
+        '2 u',
+        '5 €',
+        '10 €',
+      ]);
+    });
+
+    it('arrondit au centime HALF_UP (unité 5,50 € : 0,25 u = 1,375 → 1,38 €)', async () => {
+      await ouvrirDeplie({ uniteDuMois: 5.5 });
+      await taper(case$('PSG'));
+      await continuer();
+
+      await taper(bouton('0,25 u'));
+      expect(champMise().value).toBe('1,38');
+      await taper(bouton('0,5 u'));
+      expect(champMise().value).toBe('2,75');
+      await taper(bouton('1 u'));
+      expect(champMise().value).toBe('5,5');
+    });
+
+    it('la mise par défaut reste 1 unité', async () => {
+      await ouvrirDeplie({ uniteDuMois: 5.5 });
+      await taper(case$('PSG'));
+      await continuer();
+      expect(champMise().value).toBe('5,5');
+    });
+  });
+
+  describe('étape 2 : cote prise par sélection', () => {
+    const champsCote = () => qa<HTMLInputElement>('input.recap-cote');
+
+    const krstovic = () =>
+      groupe('Lecce - Atalanta', [
+        proposition(10, { choix: 'Nikola Krstovic', marche: 'Buteur', cote: 1.83, famille: 'Buteur' }),
+        proposition(11, { choix: 'Plus de 2,5 buts', marche: 'Buts du match', cote: 1.9, famille: 'Buts du match' }),
+      ]);
+
+    it('affiche chaque sélection avec sa cote éditable, pré-remplie avec la cote du journal', async () => {
+      await ouvrirDeplie();
+      await taper(case$('PSG'));
+      await taper(case$('Les deux marquent'));
+      await continuer();
+
+      expect(champsCote().map((c) => c.value)).toEqual(['1,54', '2']);
+      expect(champsCote()[0].getAttribute('aria-label')).toBe('Cote prise pour PSG');
+    });
+
+    it('combiné : la cote finale pré-remplie se recalcule depuis les cotes prises', async () => {
+      await ouvrirDeplie();
+      await taper(case$('PSG'));
+      await taper(case$('Les deux marquent'));
+      await continuer();
+      expect(champCote().value).toBe('3,08'); // 1,54 × 2,00
+
+      saisir(champsCote()[0], '1,40');
+      expect(champCote().value).toBe('2,8'); // 1,40 × 2,00
+      expect(norm(q('.aide')?.textContent)).toContain('Produit des cotes : 2,80');
+      expect(norm(q('.recap-ligne')?.textContent)).toContain('Cote du journal : 1,54');
+    });
+
+    it('combiné : n’écrase jamais une cote finale saisie à la main', async () => {
+      await ouvrirDeplie();
+      await taper(case$('PSG'));
+      await taper(case$('Les deux marquent'));
+      await continuer();
+
+      saisir(champCote(), '3,10');
+      saisir(champsCote()[0], '1,40');
+
+      expect(champCote().value).toBe('3,10');
+      expect(norm(q('.aide')?.textContent)).toContain('Produit des cotes : 2,80');
+      await taper(bouton('Recalculer'));
+      expect(champCote().value).toBe('2,8');
+    });
+
+    it('simple : cote de la sélection et cote finale sont synchronisées dans les deux sens', async () => {
+      await ouvrirDeplie();
+      await taper(case$('PSG'));
+      await continuer();
+      expect(champsCote()[0].value).toBe('1,54');
+      expect(champCote().value).toBe('1,54');
+
+      saisir(champsCote()[0], '1,60');
+      expect(champCote().value).toBe('1,6');
+
+      saisir(champCote(), '1,72');
+      expect(champsCote()[0].value).toBe('1,72');
+    });
+
+    it('simple édité depuis la cote finale : la cote de la sélection suit même après une cote finale manuelle', async () => {
+      await ouvrirDeplie();
+      await taper(case$('PSG'));
+      await continuer();
+
+      saisir(champCote(), '1,72');
+      saisir(champsCote()[0], '1,65');
+
+      expect(champCote().value).toBe('1,65');
+    });
+
+    it('bloque l’enregistrement avec une cote de sélection invalide, sans toucher à la cote finale', async () => {
+      await ouvrirDeplie();
+      await taper(case$('PSG'));
+      await taper(case$('Les deux marquent'));
+      await continuer();
+
+      saisir(champsCote()[0], '1');
+      expect(norm(q('.erreur')?.textContent)).toBe('Cote d’au moins 1,01.'.replace('’', "'"));
+      expect(bouton('Enregistrer')!.disabled).toBe(true);
+      expect(champCote().value).toBe('3,08');
+
+      saisir(champsCote()[0], '1,50');
+      expect(bouton('Enregistrer')!.disabled).toBe(false);
+    });
+
+    it('cas Krstovic : cote proposée 1,83, prise 1,72, simple « ou son remplaçant » envoyé avec la cote réelle', async () => {
+      await ouvrirDeplie({ propositions: [krstovic()] });
+      await taper(case$('Krstovic'));
+      await continuer();
+      expect(champsCote()[0].value).toBe('1,83');
+
+      await taper(bouton('+ remplaçant'));
+      saisir(champsCote()[0], '1,72');
+      expect(champCote().value).toBe('1,72');
+      saisir(champMise(), '0,50');
+      await taper(bouton('Enregistrer'));
+
+      const requete = http.expectOne({ method: 'POST', url: 'api/tickets' });
+      expect(requete.request.body).toMatchObject({
+        mise: 0.5,
+        coteFinale: 1.72,
+        selections: [{ propositionId: 10, cote: 1.72, remplacant: true }],
+      });
+      requete.flush({ ticket: { mise: 0.5 }, avertissements: [] });
+    });
+  });
+
+  describe('étape 2 : variante « + remplaçant »', () => {
+    const champsCote = () => qa<HTMLInputElement>('input.recap-cote');
+    const joueurs = () =>
+      groupe('Lecce - Atalanta', [
+        proposition(10, { choix: 'Nikola Krstovic', marche: 'Buteur', cote: 1.83, famille: 'Buteur' }),
+        proposition(11, { choix: 'Lookman', marche: 'Décisif', cote: 3.2, famille: 'Décisif' }),
+        proposition(12, { choix: 'Plus de 2,5 buts', marche: 'Buts du match', cote: 1.9, famille: 'Buts du match' }),
+      ]);
+
+    it('n’est proposée que pour les familles Buteur et Décisif', async () => {
+      await ouvrirDeplie({ propositions: [joueurs()] });
+      await taper(case$('Krstovic'));
+      await taper(case$('Lookman'));
+      await taper(case$('Plus de 2,5 buts'));
+      await continuer();
+
+      expect(qa('.remplacant')).toHaveLength(2);
+    });
+
+    it('ajoute « (ou son remplaçant) » au choix et met le focus sur la cote', async () => {
+      await ouvrirDeplie({ propositions: [joueurs()] });
+      await taper(case$('Krstovic'));
+      await continuer();
+
+      const puce = bouton('+ remplaçant')!;
+      expect(puce.getAttribute('aria-pressed')).toBe('false');
+      await taper(puce);
+
+      expect(norm(q('.recap-texte b')?.textContent)).toBe('Nikola Krstovic (ou son remplaçant)');
+      expect(bouton('+ remplaçant')!.getAttribute('aria-pressed')).toBe('true');
+      expect(document.activeElement).toBe(champsCote()[0]);
+    });
+
+    it('se désactive : le choix retrouve son libellé et le drapeau est retiré de la requête', async () => {
+      await ouvrirDeplie({ propositions: [joueurs()] });
+      await taper(case$('Lookman'));
+      await continuer();
+
+      await taper(bouton('+ remplaçant'));
+      await taper(bouton('+ remplaçant'));
+      expect(norm(q('.recap-texte b')?.textContent)).toBe('Lookman');
+
+      await taper(bouton('Enregistrer'));
+      const requete = http.expectOne({ method: 'POST', url: 'api/tickets' });
+      expect(requete.request.body.selections).toEqual([{ propositionId: 11, cote: 3.2, remplacant: false }]);
+      requete.flush({ ticket: { mise: 5 }, avertissements: [] });
+    });
+
+    it('n’est pas proposée pour une sélection perso', async () => {
+      await ouvrirDeplie();
+      await taper(bouton('+ Sélection perso'));
+      saisir(q<HTMLInputElement>('input[formcontrolname=match]')!, 'Brest - Lens');
+      saisir(q<HTMLInputElement>('input[formcontrolname=marche]')!, 'Buteur');
+      saisir(q<HTMLInputElement>('input[formcontrolname=choix]')!, 'Un joueur');
+      saisir(q<HTMLInputElement>('input[formcontrolname=cote]')!, '3,2');
+      await taper(bouton('Ajouter'));
+      await continuer();
+
+      expect(qa('.remplacant')).toHaveLength(0);
+    });
+  });
+
   describe('étape 2 : mise par défaut selon la catégorie', () => {
     it('propose la dernière mise utilisée dans la catégorie sélectionnée', async () => {
-      await ouvrir({ uniteDuMois: 5 });
+      await ouvrirDeplie({ uniteDuMois: 5 });
       await taper(case$('PSG'));
       await continuer(1, 12);
 
@@ -381,7 +726,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('retombe sur 1 unité quand la catégorie n’a encore aucun ticket', async () => {
-      await ouvrir({ uniteDuMois: 5.5 });
+      await ouvrirDeplie({ uniteDuMois: 5.5 });
       await taper(case$('PSG'));
       await continuer(1, null);
 
@@ -389,7 +734,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('retombe sur 1 unité si la recherche du dernier ticket échoue', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await taper(bouton('Continuer'));
       http.expectOne((r) => r.url === 'api/tickets').flush('boom', { status: 500, statusText: 'Server Error' });
@@ -400,7 +745,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('suit la catégorie choisie tant que la mise n’a pas été modifiée à la main', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer(1, 12);
       expect(champMise().value).toBe('12');
@@ -415,7 +760,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('ne touche plus à la mise une fois saisie à la main', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer(1, 12);
 
@@ -426,7 +771,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('considère un raccourci de mise comme une mise choisie à la main', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer(1, 12);
 
@@ -437,7 +782,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('ignore la réponse tardive si la mise est saisie avant son arrivée', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await taper(bouton('Continuer'));
       const requete = http.expectOne((r) => r.url === 'api/tickets' && r.method === 'GET');
@@ -454,7 +799,7 @@ describe('Nouveau ticket', () => {
     beforeEach(() => TestBed.inject(Router).setUpLocationChangeListener()); // sans lui, l'historique est muet
 
     it('conserve mise, catégorie, freebet, boost, ressenti et note', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer(1, 12);
       choisirCategorie(1);
@@ -478,7 +823,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('recalcule la cote pré-remplie quand les sélections changent et qu’elle n’a pas été saisie', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       expect(champCote().value).toBe('1,54');
@@ -491,7 +836,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('garde la cote saisie à la main, même si les sélections changent', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       saisir(champCote(), '1,80');
@@ -501,19 +846,20 @@ describe('Nouveau ticket', () => {
       await taper(bouton('Continuer'));
 
       expect(champCote().value).toBe('1,80');
-      expect(norm(q('.aide')?.textContent)).toContain('Produit des cotes : 2,31');
+      // La cote finale d'un simple est aussi la cote de la sélection : 1,80 × 1,50.
+      expect(norm(q('.aide')?.textContent)).toContain('Produit des cotes : 2,70');
       await taper(bouton('Recalculer'));
-      expect(champCote().value).toBe('2,31');
+      expect(champCote().value).toBe('2,7');
 
       // Après « Recalculer », la cote suit de nouveau les sélections.
       await retourEtape1();
-      await taper(case$('Les deux marquent')); // × 2,00 = 4,62
+      await taper(case$('Les deux marquent')); // × 2,00 = 5,40
       await taper(bouton('Continuer'));
-      expect(champCote().value).toBe('4,62');
+      expect(champCote().value).toBe('5,4');
     });
 
     it('garde la cote inchangée si les sélections n’ont pas changé', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await taper(case$('Plus de 2,5 buts'));
       await continuer();
@@ -528,7 +874,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('garde la case « Je dépasse… » et son motif', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       await taper(bouton('Enregistrer'));
@@ -551,7 +897,7 @@ describe('Nouveau ticket', () => {
 
   describe('étape 2 : mise', () => {
     it('avertit en orange, sans bloquer, quand la mise dépasse 5 unités', async () => {
-      await ouvrir({ uniteDuMois: 5 });
+      await ouvrirDeplie({ uniteDuMois: 5 });
       await taper(case$('PSG'));
       await continuer();
       expect(q('.bandeau.avertissement')).toBeNull();
@@ -562,7 +908,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('bloque l’enregistrement avec une mise ou une cote invalide', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
 
@@ -574,7 +920,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('signale en orange sur l’accueil une mise > 5 unités renvoyée par le serveur', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       await taper(bouton('Enregistrer'));
@@ -595,7 +941,7 @@ describe('Nouveau ticket', () => {
     };
 
     async function jusquAuConflit() {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       await taper(bouton('Enregistrer'));
@@ -632,7 +978,7 @@ describe('Nouveau ticket', () => {
     });
 
     it('nomme les stop-loss atteints avec perte nette et seuil', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       await taper(bouton('Enregistrer'));
@@ -655,14 +1001,14 @@ describe('Nouveau ticket', () => {
     });
 
     it('n’affiche pas le bandeau de dépassement sans 409', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       expect(q('.bloc-depassement')).toBeNull();
     });
 
     it('affiche une erreur simple pour un autre échec', async () => {
-      await ouvrir();
+      await ouvrirDeplie();
       await taper(case$('PSG'));
       await continuer();
       await taper(bouton('Enregistrer'));
@@ -678,7 +1024,7 @@ describe('Nouveau ticket', () => {
     const texte = () => norm(q('.reste')?.textContent);
 
     async function ouvrirEtape2(surcharge: Partial<ResumeConfigure>) {
-      await ouvrir({ resume: surcharge });
+      await ouvrirDeplie({ resume: surcharge });
       await taper(case$('PSG'));
       await continuer(1, 5);
     }

@@ -5,17 +5,41 @@
       <button type="button" class="lien" (click)="modifier.emit()">← Modifier</button>
     </div>
     @for (s of brouillon.selections(); track s.cle) {
-      <p class="recap-ligne">
-        <span><b>{{ s.choix }}</b> <small>{{ s.match }} · {{ s.marche }}</small></span>
-        <span class="recap-cote">{{ s.cote | cote }}</span>
-      </p>
+      <div class="recap-ligne">
+        <span class="recap-texte">
+          <b>{{ s.choix }}</b>
+          <small>{{ s.match }} · {{ s.marche }}</small>
+          @if (s.coteProposee !== null && s.coteProposee !== s.cote) {
+            <small class="journal">Cote du journal : {{ s.coteProposee | cote }}</small>
+          }
+        </span>
+        <input
+          #coteSelection
+          class="recap-cote"
+          [class.invalide]="coteInvalide(s)"
+          [attr.data-cle]="s.cle"
+          [attr.aria-label]="'Cote prise pour ' + s.choix"
+          [value]="texteCote(s)"
+          inputmode="decimal"
+          autocomplete="off"
+          (input)="saisirCote(s, $any($event.target).value)"
+          (blur)="finirCote(s)"
+        />
+      </div>
+      @if (coteInvalide(s)) {
+        <small class="erreur">Cote d'au moins 1,01.</small>
+      }
+      @if (remplacable(s)) {
+        <button type="button" class="puce remplacant" [class.actif]="s.remplacant" [attr.aria-pressed]="s.remplacant" (click)="basculerRemplacant(s)">
+          + remplaçant
+        </button>
+      }
       @if (ticketEdite() && s.id != null) {
         @if (correction() === s.cle) {
           <div class="correction" [formGroup]="formCorrection" (keydown.enter)="$event.preventDefault(); validerCorrection()">
             <label class="champ"><span>Match</span><input formControlName="match" autocomplete="off" /></label>
             <label class="champ"><span>Marché</span><input formControlName="marche" autocomplete="off" /></label>
             <label class="champ"><span>Choix</span><input formControlName="choix" autocomplete="off" /></label>
-            <label class="champ"><span>Cote</span><input formControlName="cote" inputmode="decimal" autocomplete="off" /></label>
             <div class="actions">
               <button type="button" class="bouton bouton-secondaire" (click)="correction.set(null)">Annuler</button>
               <button type="button" class="bouton" [disabled]="formCorrection.invalid" (click)="validerCorrection()">Valider</button>
@@ -44,7 +68,7 @@
   <section class="carte">
     <label class="champ">
       <span>Cote finale <small>(telle qu'affichée par Betclic)</small></span>
-      <input formControlName="coteFinale" inputmode="decimal" autocomplete="off" class="gros" (input)="etat.coteManuelle.set(true)" />
+      <input formControlName="coteFinale" inputmode="decimal" autocomplete="off" class="gros" (input)="saisirCoteFinale($any($event.target).value)" />
     </label>
     @if (brouillon.selections().length > 1) {
       <p class="aide">
@@ -66,7 +90,7 @@
     </label>
     <div class="puces" role="group" aria-label="Raccourcis de mise">
       @for (r of raccourcis(); track r.libelle) {
-        <button type="button" class="puce" [class.actif]="miseActive() === r.libelle" (click)="choisirMise(r.montant)">
+        <button type="button" class="puce" [class.actif]="r.montant === mise()" (click)="choisirMise(r.montant)">
           {{ r.libelle }}
           @if (r.libelle.endsWith('u')) { <small>{{ r.montant | euros }}</small> }
         </button>
