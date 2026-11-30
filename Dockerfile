@@ -21,8 +21,9 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -DskipTests package
 
 # 3. Exécution
 FROM eclipse-temurin:25-jre
+# tesseract-ocr + fra : lecture locale des captures (SPEC §13)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl tesseract-ocr tesseract-ocr-fra \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system bankroll \
     && useradd --system --gid bankroll --no-create-home --shell /usr/sbin/nologin bankroll

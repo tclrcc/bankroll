@@ -19,6 +19,10 @@ spring:
           time_zone: Europe/Paris
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  servlet:
+    multipart:
+      # Aucun envoi multipart (il passerait par un fichier temporaire) : les captures arrivent en corps brut (SPEC §13).
+      enabled: false
   mvc:
     problemdetails:
       enabled: true
@@ -33,6 +37,9 @@ spring:
 
 server:
   port: 8080
+  tomcat:
+    # Une capture refusée (> 5 Mo) est lue puis jetée jusqu'à cette taille : le navigateur reçoit bien le 413.
+    max-swallow-size: 8MB
   servlet:
     context-path: /bankroll
     session:
@@ -84,6 +91,12 @@ app:
       cron: ${JOURNAL_SYNC_CRON:0 0,30 * * * *}
       debut: ${JOURNAL_SYNC_DEBUT:10:00}
       fin: ${JOURNAL_SYNC_FIN:01:00}
+
+  capture:
+    # choom : si la mémoire manque, le noyau arrête Tesseract avant l'appli.
+    commande: [choom, -n, "1000", --, tesseract]
+    delai: 10s
+    attente: 5s
 
 logging:
   level:

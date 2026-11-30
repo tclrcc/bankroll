@@ -37,6 +37,14 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(ErreurApiException.class)
+    ProblemDetail erreurApi(ErreurApiException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.statut(), ex.getMessage());
+        problem.setType(URI.create(ex.type()));
+        problem.setTitle(ex.titre());
+        return problem;
+    }
+
     @ExceptionHandler(RessourceIntrouvableException.class)
     ProblemDetail introuvable(RessourceIntrouvableException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
