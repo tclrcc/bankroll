@@ -24,11 +24,15 @@ class PropositionController {
         this.horloge = horloge;
     }
 
-    /** {@code journee} : journée de jeu AAAA-MM-JJ (par défaut : la journée de jeu en cours). */
+    /**
+     * {@code journee} : journée de jeu AAAA-MM-JJ (par défaut : la journée de jeu en cours). {@code sauf} : ticket en
+     * cours de modification, exclu du compte « jouée ×n ».
+     */
     @GetMapping
     List<PropositionsParMatchDto> duJour(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate journee,
-            @RequestParam(required = false) String sport) {
-        return service.duJour(journee != null ? journee : JourneeDeJeu.de(horloge.instant()), sport);
+            @RequestParam(required = false) String sport,
+            @RequestParam(required = false) Long sauf) {
+        return service.duJour(journee != null ? journee : JourneeDeJeu.de(horloge.instant()), sport, sauf);
     }
 }
