@@ -40,5 +40,29 @@ export const routes: Routes = [
     canActivate: [authGuard, configureGuard],
     loadComponent: () => import('./mouvements/mouvements').then((m) => m.Mouvements),
   },
+  {
+    path: 'stats',
+    title: 'Stats · Bankroll',
+    canActivate: [authGuard, configureGuard],
+    loadComponent: () => import('./stats/stats').then((m) => m.Stats),
+  },
+  {
+    path: 'historique',
+    title: 'Historique · Bankroll',
+    canActivate: [authGuard, configureGuard],
+    loadComponent: () => import('./historique/historique').then((m) => m.Historique),
+  },
+  {
+    path: 'historique/:id',
+    title: 'Ticket · Bankroll',
+    canActivate: [authGuard, configureGuard],
+    loadComponent: () => import('./historique/detail-ticket').then((m) => m.DetailTicket),
+  },
+  {
+    path: 'historique/:id/modifier',
+    title: 'Modifier le ticket · Bankroll',
+    canActivate: [authGuard, configureGuard],
+    loadComponent: () => import('./historique/edition-ticket').then((m) => m.EditionTicket),
+  },
   { path: '**', redirectTo: '' },
 ];

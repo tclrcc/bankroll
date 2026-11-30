@@ -6,6 +6,8 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, ModeUnite, ParametresRequete, problemeDe } from '../core/api';
 import { Configuration } from '../core/configuration';
 import { aujourdhuiParis, lireDecimal, versSaisie } from '../core/format';
+import { ParametresCategories } from './categories';
+import { ParametresImport } from './etat-import';
 
 function decimalPositif(control: AbstractControl<string>): ValidationErrors | null {
   const v = lireDecimal(control.value);
@@ -32,11 +34,13 @@ function limite(saisie: string): number | null {
 
 /**
  * Paramètres (SPEC §4.1) : capital, date de début, unité, puis le cadre de mise (SPEC §6) : budget dépôts,
- * plafond soirée, stop-loss hebdo et mensuel. Catégories et état de l'import : lot suivant.
+ * plafond soirée, stop-loss hebdo et mensuel. Sous le formulaire : catégories, état du dernier import et bouton
+ * « Synchroniser » (SPEC §8) ; ces sections n'apparaissent qu'une fois l'appli configurée (au premier lancement le
+ * seul geste utile est de saisir capital et unité, et le journal n'est pas encore consulté).
  */
 @Component({
   selector: 'app-parametres',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, ParametresCategories, ParametresImport],
   templateUrl: './parametres.html',
   styleUrl: './parametres.scss',
 })

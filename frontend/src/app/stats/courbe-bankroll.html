@@ -1,0 +1,22 @@
+<figure class="courbe">
+  <svg [attr.viewBox]="'0 0 ' + largeur + ' ' + hauteur" role="img" [attr.aria-label]="description()" preserveAspectRatio="xMidYMid meet">
+    <line class="axe" [attr.x1]="0" [attr.x2]="largeur" [attr.y1]="hauteur - 1" [attr.y2]="hauteur - 1" />
+    @if (courbe().points.length > 0) {
+      <polyline class="trace" [class.baisse]="!montante()" [attr.points]="trace()" />
+    }
+    <circle class="depart" [attr.cx]="debut().x" [attr.cy]="debut().y" r="4" />
+    @if (courbe().points.length > 0) {
+      <circle class="fin" [class.baisse]="!montante()" [attr.cx]="fin().x" [attr.cy]="fin().y" r="5" />
+    }
+  </svg>
+  <figcaption>
+    <span>Départ <strong>{{ courbe().depart | euros }}</strong></span>
+    @if (courbe().points.length > 0) {
+      <span>Fin <strong>{{ derniere() | euros }}</strong></span>
+      <span class="doux">Min {{ minimum() | euros }} · Max {{ maximum() | euros }}</span>
+      <span class="doux">{{ jour(premiereJournee()!) }} → {{ jour(derniereJournee()!) }}</span>
+    } @else {
+      <span class="doux">Aucun mouvement ni ticket réglé sur la période.</span>
+    }
+  </figcaption>
+</figure>

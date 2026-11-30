@@ -94,5 +94,10 @@
         {{ enCours() ? 'Enregistrement…' : 'Enregistrer' }}
       </button>
     </form>
+
+    @if (!premierLancement()) {
+      <app-parametres-categories />
+      <app-parametres-import />
+    }
   }
 </main>

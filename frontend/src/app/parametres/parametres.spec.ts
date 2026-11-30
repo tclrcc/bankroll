@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { Configuration } from '../core/configuration';
+import { CATEGORIES } from '../testing/fixtures';
 import { Parametres } from './parametres';
 
 @Component({ template: 'accueil' })
@@ -40,11 +41,18 @@ describe('Paramètres (premier lancement)', () => {
     harness.detectChanges();
   }
 
+  /** Une fois configuré, l'écran charge aussi les catégories et le dernier import (sections du bas). */
   async function ouvrir(reponse: object) {
     await harness.navigateByUrl('/parametres', Parametres);
     http.expectOne('api/parametres').flush(reponse);
     await harness.fixture.whenStable();
     harness.detectChanges();
+    if ((reponse as { configure: boolean }).configure) {
+      http.expectOne('api/categories').flush(CATEGORIES);
+      http.expectOne('api/import/dernier').flush(null);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    }
   }
 
   it('accueille le premier lancement et enregistre capital, date, mode et valeur d’unité', async () => {
@@ -195,5 +203,19 @@ describe('Paramètres (premier lancement)', () => {
     harness.detectChanges();
 
     expect(racine().querySelector('.bandeau.danger')?.textContent).toContain('Date de début invalide.');
+  });
+
+  it('n’affiche catégories et import qu’une fois configuré (aucun appel au premier lancement)', async () => {
+    await ouvrir({ configure: false });
+    expect(racine().querySelector('app-parametres-categories')).toBeNull();
+    expect(racine().querySelector('app-parametres-import')).toBeNull();
+  });
+
+  it('affiche les catégories et l’état de l’import sous le formulaire une fois configuré', async () => {
+    await ouvrir(CONFIGURE);
+    expect(racine().querySelector('form.formulaire')).not.toBeNull();
+    expect(racine().querySelector('app-parametres-categories')).not.toBeNull();
+    expect(racine().querySelector('app-parametres-import')).not.toBeNull();
+    expect(racine().textContent).toContain('Jamais synchronisé');
   });
 });

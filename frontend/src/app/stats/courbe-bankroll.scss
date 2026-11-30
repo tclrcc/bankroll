@@ -1,0 +1,54 @@
+.courbe {
+  margin: 0;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 11rem;
+}
+
+.axe {
+  stroke: var(--bordure);
+  stroke-width: 1;
+}
+
+.trace {
+  fill: none;
+  stroke: var(--positif);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+
+  &.baisse {
+    stroke: var(--negatif);
+  }
+}
+
+.depart {
+  fill: var(--surface);
+  stroke: var(--texte-doux);
+  stroke-width: 2;
+}
+
+.fin {
+  fill: var(--positif);
+
+  &.baisse {
+    fill: var(--negatif);
+  }
+}
+
+figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+
+  .doux {
+    color: var(--texte-doux);
+  }
+}

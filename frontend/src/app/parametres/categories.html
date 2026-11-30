@@ -1,0 +1,48 @@
+<section class="carte section" aria-labelledby="titre-categories">
+  <h2 id="titre-categories">Catégories</h2>
+  <p class="aide">Les catégories désactivées restent sur les anciens tickets mais ne sont plus proposées à la saisie.</p>
+
+  @if (chargement()) {
+    <p>Chargement…</p>
+  }
+
+  @if (erreur(); as message) {
+    <p class="bandeau danger" role="alert">{{ message }}</p>
+  }
+
+  <ul class="liste">
+    @for (c of categories(); track c.id; let i = $index) {
+      <li class="categorie" [class.inactive]="!c.active">
+        @if (edition() === c.id) {
+          <input class="libelle-edite" [formControl]="libelleEdite" aria-label="Nouveau libellé" maxlength="60" (keydown.enter)="renommer(c)" />
+          <div class="actions">
+            <button type="button" class="bouton" [disabled]="occupe() || libelleEdite.invalid" (click)="renommer(c)">OK</button>
+            <button type="button" class="bouton bouton-secondaire" (click)="edition.set(null)">Annuler</button>
+          </div>
+        } @else {
+          <div class="ligne">
+            <span class="nom">
+              {{ c.libelle }}
+              @if (!c.active) { <span class="badge">désactivée</span> }
+            </span>
+            <span class="fleches">
+              <button type="button" class="fleche" [disabled]="occupe() || i === 0" [attr.aria-label]="'Monter ' + c.libelle" (click)="deplacer(i, -1)">▲</button>
+              <button type="button" class="fleche" [disabled]="occupe() || i === dernier()" [attr.aria-label]="'Descendre ' + c.libelle" (click)="deplacer(i, 1)">▼</button>
+            </span>
+          </div>
+          <div class="actions">
+            <button type="button" class="bouton bouton-secondaire" [disabled]="occupe()" (click)="commencerEdition(c)">Renommer</button>
+            <button type="button" class="bouton bouton-secondaire" [disabled]="occupe()" (click)="basculer(c)">
+              {{ c.active ? 'Désactiver' : 'Réactiver' }}
+            </button>
+          </div>
+        }
+      </li>
+    }
+  </ul>
+
+  <form class="ajout" (submit)="$event.preventDefault(); ajouter()">
+    <input [formControl]="nouveau" placeholder="Nouvelle catégorie" aria-label="Nouvelle catégorie" maxlength="60" autocomplete="off" />
+    <button type="submit" class="bouton" [disabled]="occupe() || nouveau.invalid">Ajouter</button>
+  </form>
+</section>

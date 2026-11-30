@@ -1,0 +1,108 @@
+.periode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.contenu-stats[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+
+.titre-section {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.aide {
+  margin: 0 0 0.75rem;
+  color: var(--texte-doux);
+  font-size: 0.9rem;
+}
+
+.synthese {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.cellule {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  &:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.etiquette {
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.valeur {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+
+  &.grand {
+    font-size: 2rem;
+  }
+}
+
+.note-synthese {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: 0.85rem;
+}
+
+.carte + .carte,
+.carte + app-tableau-stats {
+  margin-top: 0.75rem;
+}
+
+.theorique {
+  dl {
+    margin: 0;
+  }
+
+  dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--bordure);
+    font-variant-numeric: tabular-nums;
+  }
+
+  dt {
+    color: var(--texte-doux);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 700;
+    text-align: right;
+
+    small {
+      color: var(--texte-doux);
+      font-weight: 400;
+    }
+  }
+
+  .ecart {
+    font-size: 1.1rem;
+  }
+}

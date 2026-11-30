@@ -1,0 +1,48 @@
+<section class="carte section" aria-labelledby="titre-import">
+  <h2 id="titre-import">Journal Google Sheets</h2>
+
+  @if (chargement()) {
+    <p>Chargement…</p>
+  } @else if (rapport(); as r) {
+    <p class="etat" [class.echec]="!r.succes">
+      <strong>{{ r.succes ? 'Dernier import réussi' : 'Dernier import en échec' }}</strong>
+      <span>{{ dateHeure(r.date) }} · {{ declencheur(r) }}</span>
+    </p>
+    @if (!r.succes && r.erreur) {
+      <p class="bandeau danger" role="alert">{{ r.erreur }}</p>
+    }
+    @if (r.succes) {
+      <dl class="compteurs">
+        @for (c of compteurs(r); track c.libelle) {
+          <div>
+            <dt>{{ c.libelle }}</dt>
+            <dd>{{ c.valeur }}</dd>
+          </div>
+        }
+      </dl>
+    }
+    @if (r.raisons && r.raisons.length > 0) {
+      <div class="raisons">
+        <h3>Lignes ignorées</h3>
+        <ul>
+          @for (raison of r.raisons; track raison.raison) {
+            <li>
+              <strong>{{ raison.raison }}</strong> — {{ raison.nombre }} ligne{{ raison.nombre > 1 ? 's' : '' }}
+              <small>(n° {{ lignes(raison.lignes) }})</small>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  } @else {
+    <p class="vide">Jamais synchronisé.</p>
+  }
+
+  @if (erreur(); as message) {
+    <p class="bandeau danger" role="alert">{{ message }}</p>
+  }
+
+  <button type="button" class="bouton" [disabled]="enCours() || chargement()" (click)="synchroniser()">
+    {{ enCours() ? 'Synchronisation…' : 'Synchroniser' }}
+  </button>
+</section>

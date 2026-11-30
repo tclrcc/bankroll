@@ -132,6 +132,18 @@ describe('Accueil', () => {
     expect(lien?.getAttribute('href')).toBe('/mouvements');
   });
 
+  it('donne accès à l’Historique et aux Stats, en plus de Mouvements et Paramètres', async () => {
+    await charger();
+    const liens = new Map(
+      [...racine().querySelectorAll<HTMLAnchorElement>('a')].map((a) => [norm(a.textContent).replace(/\s*›$/, ''), a.getAttribute('href')]),
+    );
+    expect(liens.get('Historique')).toBe('/historique');
+    expect(liens.get('Stats')).toBe('/stats');
+    expect(liens.get('Mouvements')).toBe('/mouvements');
+    expect(racine().querySelector('a[aria-label=Paramètres]')?.getAttribute('href')).toBe('/parametres');
+    expect(racine().querySelector('.nav-rapide')).not.toBeNull();
+  });
+
   it('n’affiche aucun bandeau sans alerte', async () => {
     await charger();
     expect(racine().querySelector('.bandeau')).toBeNull();

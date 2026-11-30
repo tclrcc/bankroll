@@ -1,0 +1,34 @@
+<section class="carte tableau">
+  <h3>{{ titre() }}</h3>
+  @if (note(); as texte) {
+    <p class="note">{{ texte }}</p>
+  }
+  @if (lignes().length === 0) {
+    <p class="vide">Aucune donnée sur la période.</p>
+  } @else {
+    <div class="defilement" role="region" tabindex="0" [attr.aria-label]="titre()">
+      <table>
+        <thead>
+          <tr>
+            @for (c of colonnes(); track c.titre) {
+              <th scope="col" [class.texte]="c.texte">{{ c.titre }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (l of lignes(); track $index) {
+            <tr>
+              @for (c of colonnes(); track c.titre) {
+                @if ($first) {
+                  <th scope="row" class="texte">{{ c.valeur(l) }}</th>
+                } @else {
+                  <td [class]="c.classe ? c.classe(l) : ''" [class.texte]="c.texte">{{ c.valeur(l) }}</td>
+                }
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

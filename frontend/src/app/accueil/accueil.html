@@ -61,6 +61,17 @@
       <p class="note-bilan">freebets inclus</p>
     </section>
 
+    <nav class="nav-rapide" aria-label="Accès rapide">
+      <a routerLink="/historique" class="carte raccourci">
+        <span>Historique</span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a routerLink="/stats" class="carte raccourci">
+        <span>Stats</span>
+        <span aria-hidden="true">›</span>
+      </a>
+    </nav>
+
     @if (d.depassementsDuMois > 0) {
       <p class="bandeau avertissement">
         {{ d.depassementsDuMois }} dépassement{{ d.depassementsDuMois > 1 ? 's' : '' }} de limite ce mois-ci.

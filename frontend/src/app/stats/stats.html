@@ -1,0 +1,149 @@
+<header class="entete">
+  <a routerLink="/" class="retour" aria-label="Retour à l'accueil">←</a>
+  <h1>Stats</h1>
+</header>
+
+<main class="contenu">
+  <section class="carte periode" aria-label="Période">
+    <div class="puces" role="group" aria-label="Raccourcis de période">
+      @for (r of raccourcis; track r.valeur) {
+        <button type="button" class="puce" [class.actif]="raccourci() === r.valeur" [attr.aria-pressed]="raccourci() === r.valeur" (click)="choisir(r.valeur)">
+          {{ r.libelle }}
+        </button>
+      }
+    </div>
+    <div class="dates">
+      <label class="champ">
+        <span>Du</span>
+        <input type="date" name="du" [value]="periode().du ?? ''" (change)="changerDate('du', $any($event.target).value)" />
+      </label>
+      <label class="champ">
+        <span>Au</span>
+        <input type="date" name="au" [value]="periode().au ?? ''" (change)="changerDate('au', $any($event.target).value)" />
+      </label>
+    </div>
+    @if (periodeInvalide()) {
+      <p class="erreur" role="alert">La date de début doit précéder la date de fin.</p>
+    }
+  </section>
+
+  @switch (erreur()) {
+    @case ('non-configure') {
+      <p class="bandeau danger" role="alert">
+        Paramètres non configurés. <a routerLink="/parametres">Ouvrir les paramètres</a>
+      </p>
+    }
+    @case ('autre') {
+      <p class="bandeau danger" role="alert">
+        Impossible de charger les statistiques. <button type="button" class="lien" (click)="charger()">Réessayer</button>
+      </p>
+    }
+  }
+
+  @if (chargement() && !stats()) {
+    <p>Chargement…</p>
+  }
+
+  @if (stats(); as s) {
+    <div class="contenu-stats" [attr.aria-busy]="chargement()">
+      <section class="carte synthese" aria-label="Synthèse">
+        <div class="cellule">
+          <span class="etiquette">Bilan</span>
+          <strong class="valeur grand" [class]="gain(s.global.gainNet)">{{ s.global.gainNet | euros: true }}</strong>
+        </div>
+        <div class="cellule">
+          <span class="etiquette">ROI</span>
+          <strong class="valeur" [class]="s.global.roi === null ? '' : gain(s.global.roi)">{{ pourcent(s.global.roi, true) }}</strong>
+        </div>
+        <div class="cellule">
+          <span class="etiquette">Réussite</span>
+          <strong class="valeur">{{ pourcent(s.global.tauxReussite) }}</strong>
+        </div>
+        <div class="cellule">
+          <span class="etiquette">Tickets réglés</span>
+          <strong class="valeur">{{ s.global.nbTickets }}</strong>
+        </div>
+        <div class="cellule">
+          <span class="etiquette">Mises</span>
+          <strong class="valeur">{{ s.global.mises | euros }}</strong>
+        </div>
+        <p class="note-synthese">
+          Freebets à part : {{ s.freebets.nbTickets }} ticket{{ s.freebets.nbTickets > 1 ? 's' : '' }},
+          <span [class]="gain(s.freebets.gainNet)">{{ s.freebets.gainNet | euros: true }}</span>.
+          Ils ne comptent ni dans le ROI ni dans les tableaux.
+        </p>
+      </section>
+
+      <section class="carte" aria-label="Courbe de bankroll">
+        <h2>Courbe de bankroll</h2>
+        <app-courbe-bankroll [courbe]="s.courbe" />
+      </section>
+
+      @if (vide()) {
+        <p class="bandeau info" role="status">Aucun ticket réglé sur cette période.</p>
+      } @else {
+        <h2 class="titre-section">Par ticket</h2>
+        <app-tableau-stats titre="Par catégorie" [colonnes]="colonnesCategorie" [lignes]="s.parCategorie" />
+        <app-tableau-stats titre="Par nombre de sélections" [colonnes]="colonnesNombre" [lignes]="s.parNombreSelections" />
+        <app-tableau-stats titre="Par origine" [colonnes]="colonnesOrigine" [lignes]="s.parOrigine" />
+        <app-tableau-stats titre="Par ressenti" [colonnes]="colonnesRessenti" [lignes]="s.parRessenti" />
+
+        <h2 class="titre-section">Par sélection</h2>
+        <p class="aide">
+          Réussite = sélections gagnées / (gagnées + perdues), les annulées sont exclues. Un combiné ne se répartit pas
+          entre ses sélections : le bilan et le ROI ne portent que sur les tickets simples.
+        </p>
+        <app-tableau-stats titre="Par famille" [colonnes]="colonnesFamille" [lignes]="s.parFamille" />
+        <app-tableau-stats titre="Par sport" [colonnes]="colonnesSport" [lignes]="s.parSport" />
+        <app-tableau-stats titre="Par version de skill" [colonnes]="colonnesSkill" [lignes]="s.parVersionSkill" />
+        <app-tableau-stats titre="Par niveau de pari" [colonnes]="colonnesNiveau" [lignes]="s.parNiveauPari" />
+
+        <h2 class="titre-section">Sélections fatales seules</h2>
+        <p class="aide">
+          La seule sélection perdue d'un combiné perdu : « qui fait tomber mes combinés ».
+          {{ s.fatales.nbCombinesPerdus }} combiné{{ s.fatales.nbCombinesPerdus > 1 ? 's' : '' }} perdu{{ s.fatales.nbCombinesPerdus > 1 ? 's' : '' }} sur la période.
+        </p>
+        <app-tableau-stats titre="Fatales par famille" [colonnes]="fatalesFamille" [lignes]="s.fatales.parFamille" />
+        <app-tableau-stats titre="Fatales par marché" [colonnes]="fatalesMarche" [lignes]="s.fatales.parMarche" />
+        <app-tableau-stats titre="Fatales par statut de proposition" [colonnes]="fatalesStatut" [lignes]="s.fatales.parStatutProposition" />
+      }
+
+      <h2 class="titre-section">Comparaison théorique</h2>
+      <section class="carte theorique" aria-label="Comparaison théorique">
+        <p class="aide">
+          Si chaque proposition « Principal » du journal (résultat connu) avait été jouée en simple à 1 unité, contre ton réel.
+        </p>
+        <dl>
+          <div>
+            <dt>Propositions Principal</dt>
+            <dd>{{ s.theorique.nbPropositions }} <small>({{ s.theorique.nbGagnees }} G · {{ s.theorique.nbPerdues }} P · {{ s.theorique.nbRemboursees }} R)</small></dd>
+          </div>
+          <div>
+            <dt>Mises théoriques</dt>
+            <dd>{{ s.theorique.mises | euros }}</dd>
+          </div>
+          <div>
+            <dt>Gain théorique</dt>
+            <dd [class]="gain(s.theorique.gainTheorique)">{{ s.theorique.gainTheorique | euros: true }}</dd>
+          </div>
+          <div>
+            <dt>ROI théorique</dt>
+            <dd [class]="s.theorique.roiTheorique === null ? '' : gain(s.theorique.roiTheorique)">{{ pourcent(s.theorique.roiTheorique, true) }}</dd>
+          </div>
+          <div>
+            <dt>Gain réel</dt>
+            <dd [class]="gain(s.theorique.gainReel)">{{ s.theorique.gainReel | euros: true }}</dd>
+          </div>
+          <div>
+            <dt>ROI réel</dt>
+            <dd [class]="s.theorique.roiReel === null ? '' : gain(s.theorique.roiReel)">{{ pourcent(s.theorique.roiReel, true) }}</dd>
+          </div>
+          <div class="ecart">
+            <dt>Écart (réel − théorique)</dt>
+            <dd [class]="gain(s.theorique.ecart)">{{ s.theorique.ecart | euros: true }}</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  }
+</main>

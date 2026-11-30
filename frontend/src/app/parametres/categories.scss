@@ -1,0 +1,89 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+
+  .aide {
+    margin: 0;
+    color: var(--texte-doux);
+    font-size: 0.9rem;
+  }
+}
+
+.liste {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.categorie {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  background: var(--surface-2);
+
+  &.inactive .nom {
+    color: var(--texte-doux);
+  }
+}
+
+.ligne {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nom {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.fleches {
+  display: flex;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.fleche {
+  width: 2.9rem;
+  height: 2.9rem;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--texte);
+  font-size: 1.1rem;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+
+  .bouton {
+    flex: 1;
+  }
+}
+
+.ajout {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+}
