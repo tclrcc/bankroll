@@ -1,0 +1,17 @@
+# SPEC §4.4 (lot 10). selection.cote = cote réellement prise ; cote_proposee = snapshot de la cote du journal à la
+# liaison (null pour une sélection perso) ; remplacant = « ou son remplaçant » (familles Buteur et Décisif).
+databaseChangeLog:
+  - changeSet:
+      id: 0010-selection-cote-proposee-remplacant
+      author: bankroll
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE selection ADD COLUMN cote_proposee numeric(8,3);
+              ALTER TABLE selection ADD COLUMN remplacant boolean NOT NULL DEFAULT false;
+              UPDATE selection SET cote_proposee = cote WHERE proposition_id IS NOT NULL;
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE selection DROP COLUMN remplacant;
+              ALTER TABLE selection DROP COLUMN cote_proposee;

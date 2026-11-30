@@ -30,13 +30,18 @@ import fr.tclrcc.bankroll.bankroll.domaine.TypeMouvement;
 import fr.tclrcc.bankroll.commun.domaine.Fuseau;
 import fr.tclrcc.bankroll.commun.domaine.JourneeDeJeu;
 import fr.tclrcc.bankroll.parametres.domaine.ModeUnite;
+import fr.tclrcc.bankroll.proposition.Proposition;
 import fr.tclrcc.bankroll.proposition.domaine.CleStable;
 import fr.tclrcc.bankroll.proposition.domaine.IdentitePari;
 import fr.tclrcc.bankroll.proposition.domaine.LigneJournal;
+import fr.tclrcc.bankroll.proposition.domaine.PropositionLue;
 import fr.tclrcc.bankroll.proposition.domaine.ParseurLigneJournal;
 import fr.tclrcc.bankroll.proposition.domaine.ReportResultat;
 import fr.tclrcc.bankroll.proposition.domaine.ResultatProposition;
 import fr.tclrcc.bankroll.proposition.domaine.ValeursCellule;
+import fr.tclrcc.bankroll.ticket.CategorieTicket;
+import fr.tclrcc.bankroll.ticket.Selection;
+import fr.tclrcc.bankroll.ticket.Ticket;
 import fr.tclrcc.bankroll.ticket.domaine.CalculCote;
 import fr.tclrcc.bankroll.ticket.domaine.CalculGainNet;
 import fr.tclrcc.bankroll.ticket.domaine.CoteResultat;
@@ -295,6 +300,31 @@ class AnnexeATest {
         // Même chose via le calcul complet : 2 % de 255 € = 5,10 €.
         assertThat(CalculBankroll.unite(ModeUnite.POURCENTAGE, new BigDecimal("2"), eur("255")))
                 .isEqualTo(eur("5.00"));
+    }
+
+    @Test
+    @DisplayName("Cas 22 — Cote proposée 1,83, cote prise 1,72, simple 0,50 € gagné → +0,36 €, sélection enregistrée à 1,72")
+    void cas22_coteReellementPriseDeLaSelectionEtGainDuSimple() {
+        Proposition krstovic = new Proposition("cle-krstovic", new PropositionLue(LocalDate.of(2026, 11, 30), "Football",
+                "Serie A", "Lecce - Atalanta", "Buteur", "Nikola Krstovic", new BigDecimal("1.83"),
+                ResultatProposition.EN_ATTENTE, null, null, null, "Joueur", "⚠️", "Skill v3", "Buteur", 4),
+                java.time.Instant.parse("2026-11-30T10:00:00Z"));
+
+        Selection selection = Selection.depuisProposition(krstovic, new BigDecimal("1.72"));
+        Ticket ticket = new Ticket(java.time.Instant.parse("2026-11-30T17:00:00Z"), new CategorieTicket("Fun", 3),
+                new BigDecimal("0.50"), false, new BigDecimal("1.72"));
+        ticket.ajouterSelection(selection);
+        selection.definirRemplacant(true);
+        selection.modifierResultatManuellement(GAGNE);
+        ticket.recalculer();
+
+        assertThat(selection.getCoteProposee()).isEqualByComparingTo("1.83");
+        assertThat(selection.getCote()).isEqualByComparingTo("1.72");
+        assertThat(selection.isRemplacant()).isTrue();
+        assertThat(selection.getChoix()).isEqualTo("Nikola Krstovic (ou son remplaçant)");
+        assertThat(ticket.getStatut()).isEqualTo(StatutTicket.GAGNE);
+        assertThat(ticket.getGainNet()).isEqualTo(eur("0.36"));
+        assertThat(gainNet(StatutTicket.GAGNE, "0.50", false, "1.72")).isEqualTo(eur("0.36"));
     }
 
     private static BigDecimal gainNet(StatutTicket statut, String mise, boolean freebet, String cote) {

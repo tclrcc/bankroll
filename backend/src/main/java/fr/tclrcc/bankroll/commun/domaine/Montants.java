@@ -34,6 +34,10 @@ public final class Montants {
         return Objects.requireNonNull(valeur, "cote").setScale(DECIMALES_COTE_STOCKEE, ARRONDI);
     }
 
+    public static BigDecimal coteOuNull(BigDecimal valeur) {
+        return valeur == null ? null : cote(valeur);
+    }
+
     /** Somme exacte, ramenée à l'échelle des euros. */
     public static BigDecimal somme(Collection<BigDecimal> valeurs) {
         return euros(valeurs.stream().reduce(BigDecimal.ZERO, BigDecimal::add));

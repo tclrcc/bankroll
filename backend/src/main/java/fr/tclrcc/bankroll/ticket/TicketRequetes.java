@@ -22,8 +22,9 @@ public final class TicketRequetes {
     /**
      * Sélection d'un nouveau ticket. Liée à une proposition ({@code propositionId}) : sport, compétition, match,
      * marché, choix et famille sont copiés de la proposition (snapshot, SPEC §4.4) et {@code cote} reprend celle de
-     * la proposition si elle est omise. Sans {@code propositionId} (sélection perso), match, marché, choix et cote
-     * sont requis.
+     * la proposition si elle est omise ; la cote enregistrée est celle réellement prise, la cote du journal est
+     * conservée à part (SPEC §4.4). Sans {@code propositionId} (sélection perso), match, marché, choix et cote sont
+     * requis. {@code remplacant} : variante « ou son remplaçant » (le serveur ajoute le suffixe au choix).
      */
     public record Selection(
             Long propositionId,
@@ -34,7 +35,8 @@ public final class TicketRequetes {
             @Size(max = 200) String choix,
             @DecimalMin("1.01") BigDecimal cote,
             @Size(max = 100) String famille,
-            Instant dateMatch) {
+            Instant dateMatch,
+            Boolean remplacant) {
     }
 
     /**
@@ -58,7 +60,7 @@ public final class TicketRequetes {
 
     /**
      * Sélection d'une modification : {@code id} d'une sélection existante du ticket (champs null = inchangés), ou
-     * absent pour en ajouter une (mêmes règles qu'à la création).
+     * absent pour en ajouter une (mêmes règles qu'à la création). {@code remplacant} null : inchangé.
      */
     public record SelectionModifiee(
             Long id,
@@ -70,7 +72,8 @@ public final class TicketRequetes {
             @Size(max = 200) String choix,
             @DecimalMin("1.01") BigDecimal cote,
             @Size(max = 100) String famille,
-            Instant dateMatch) {
+            Instant dateMatch,
+            Boolean remplacant) {
     }
 
     /**

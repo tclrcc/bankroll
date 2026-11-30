@@ -170,7 +170,7 @@ class TicketService {
         for (TicketRequetes.SelectionModifiee m : demandees) {
             if (m.id() == null) {
                 resultat.add(nouvelleSelection(m.propositionId(), m.sport(), m.competition(), m.match(), m.marche(),
-                        m.choix(), m.cote(), m.famille(), m.dateMatch()));
+                        m.choix(), m.cote(), m.famille(), m.dateMatch(), m.remplacant()));
                 continue;
             }
             Selection selection = existantes.get(m.id());
@@ -184,6 +184,9 @@ class TicketService {
             }
             selection.corriger(m.sport(), m.competition(), blancEnNull(m.match()), blancEnNull(m.marche()),
                     blancEnNull(m.choix()), m.cote(), m.famille(), m.dateMatch());
+            if (m.remplacant() != null) {
+                selection.definirRemplacant(m.remplacant());
+            }
             resultat.add(selection);
         }
         if (new HashSet<>(resultat).size() != resultat.size()) {
@@ -270,15 +273,16 @@ class TicketService {
 
     private Selection construireSelection(TicketRequetes.Selection s) {
         return nouvelleSelection(s.propositionId(), s.sport(), s.competition(), s.match(), s.marche(), s.choix(),
-                s.cote(), s.famille(), s.dateMatch());
+                s.cote(), s.famille(), s.dateMatch(), s.remplacant());
     }
 
     /**
      * Sélection liée (snapshot de la proposition, SPEC §4.4) ou perso. Si la proposition est déjà G/P/R, le résultat
-     * est reporté tout de suite avec {@code resultatImporte = true} (SPEC §7).
+     * est reporté tout de suite avec {@code resultatImporte = true} (SPEC §7). La cote enregistrée est celle
+     * réellement prise ({@code cote}), à défaut celle du journal, qui reste en snapshot dans {@code coteProposee}.
      */
     private Selection nouvelleSelection(Long propositionId, String sport, String competition, String match,
-            String marche, String choix, BigDecimal cote, String famille, Instant dateMatch) {
+            String marche, String choix, BigDecimal cote, String famille, Instant dateMatch, Boolean remplacant) {
         Selection selection;
         if (propositionId != null) {
             Proposition proposition = propositions.findById(propositionId).orElseThrow(
@@ -312,6 +316,9 @@ class TicketService {
             selection.setFamille(famille);
         }
         selection.setDateMatch(dateMatch);
+        if (Boolean.TRUE.equals(remplacant)) {
+            selection.definirRemplacant(true);
+        }
         return selection;
     }
 

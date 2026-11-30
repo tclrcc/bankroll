@@ -46,6 +46,8 @@ public record TicketDto(
             String marche,
             String choix,
             BigDecimal cote,
+            BigDecimal coteProposee,
+            boolean remplacant,
             String famille,
             ResultatSelection resultat,
             boolean resultatImporte,
@@ -60,8 +62,9 @@ public record TicketDto(
         Long fatale = t.selectionFataleSeule().map(Selection::getId).orElse(null);
         List<SelectionDto> selections = t.getSelections().stream()
                 .map(s -> new SelectionDto(s.getId(), s.getOrdre(), s.getSport(), s.getCompetition(), s.getMatch(),
-                        s.getDateMatch(), s.getMarche(), s.getChoix(), s.getCote(), s.getFamille(), s.getResultat(),
-                        s.isResultatImporte(), s.getProposition() == null ? null : s.getProposition().getId(),
+                        s.getDateMatch(), s.getMarche(), s.getChoix(), s.getCote(), s.getCoteProposee(),
+                        s.isRemplacant(), s.getFamille(), s.getResultat(), s.isResultatImporte(),
+                        s.getProposition() == null ? null : s.getProposition().getId(),
                         s.getStatutProposition(), s.getNiveauPari(), s.getVersionSkill(),
                         s.getId() != null && s.getId().equals(fatale)))
                 .toList();

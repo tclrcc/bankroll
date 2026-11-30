@@ -8,6 +8,7 @@ import fr.tclrcc.bankroll.commun.domaine.Montants;
 import fr.tclrcc.bankroll.proposition.Proposition;
 import fr.tclrcc.bankroll.proposition.domaine.ReportResultat;
 import fr.tclrcc.bankroll.proposition.domaine.ResultatProposition;
+import fr.tclrcc.bankroll.ticket.domaine.Remplacant;
 import fr.tclrcc.bankroll.ticket.domaine.ResultatSelection;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -51,10 +52,18 @@ public class Selection {
     @Column(nullable = false)
     private String choix;
 
+    /** Cote réellement prise chez Betclic (peut différer de la cote du journal, SPEC §4.4). */
     @Column(nullable = false)
     private BigDecimal cote;
 
+    /** Snapshot de la cote du journal à la liaison ; null pour une sélection perso. */
+    private BigDecimal coteProposee;
+
     private String famille;
+
+    /** « Ou son remplaçant » (familles Buteur et Décisif) : le choix porte alors le suffixe correspondant. */
+    @Column(nullable = false)
+    private boolean remplacant;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -90,6 +99,7 @@ public class Selection {
         Selection selection = new Selection(proposition.getSport(), proposition.getCompetition(),
                 proposition.getMatch(), proposition.getMarche(), proposition.getChoix(), cote);
         selection.proposition = proposition;
+        selection.coteProposee = Montants.coteOuNull(proposition.getCote());
         selection.famille = proposition.getFamille();
         selection.statutProposition = proposition.getStatutProposition();
         selection.niveauPari = proposition.getNiveauPari();
@@ -129,6 +139,15 @@ public class Selection {
         if (dateMatch != null) {
             this.dateMatch = dateMatch;
         }
+    }
+
+    /**
+     * Pose ou retire la variante « + remplaçant » : le drapeau suit et le choix reçoit (ou perd) le suffixe
+     * « (ou son remplaçant) ».
+     */
+    public void definirRemplacant(boolean remplacant) {
+        this.remplacant = remplacant;
+        this.choix = remplacant ? Remplacant.ajouter(choix) : Remplacant.retirer(choix);
     }
 
     public boolean estLiee() {
@@ -198,6 +217,14 @@ public class Selection {
 
     public BigDecimal getCote() {
         return cote;
+    }
+
+    public BigDecimal getCoteProposee() {
+        return coteProposee;
+    }
+
+    public boolean isRemplacant() {
+        return remplacant;
     }
 
     public String getFamille() {

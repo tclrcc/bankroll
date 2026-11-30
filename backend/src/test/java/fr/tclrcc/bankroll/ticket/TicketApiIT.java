@@ -491,6 +491,96 @@ class TicketApiIT extends AbstractApiIT {
         assertThat(get("/tickets").<Integer>lire("$.total")).isZero();
     }
 
+    // ---- cote prise et variante « + remplaçant » (lot 10) ----
+
+    @Test
+    void laSelectionGardeLaCoteReellementPriseEtLaCoteDuJournalEnSnapshot() {
+        configurer("FIXE", "5.00", "");
+        long krstovic = proposition("2026-11-27", "Football", "Lecce - Atalanta", "Buteur", "Nikola Krstovic", "1.83", 2);
+        caracteriserProposition(krstovic, "Joueur", "⚠️", "Skill v3", "Buteur");
+
+        Rep r = post("/tickets", """
+                {"datePose": "%s", "categorieId": %d, "mise": 0.50, "coteFinale": 1.72,
+                 "selections": [{"propositionId": %d, "cote": 1.72, "remplacant": true}]}
+                """.formatted(SOIREE, idCategorie("Fun"), krstovic)).attendu(201);
+        long id = r.<Integer>lire("$.ticket.id");
+
+        assertThat(r.montant("$.ticket.selections[0].coteProposee")).isEqualByComparingTo("1.83");
+        assertThat(r.montant("$.ticket.selections[0].cote")).isEqualByComparingTo("1.72");
+        assertThat(r.<Boolean>lire("$.ticket.selections[0].remplacant")).isTrue();
+        assertThat(r.texte("$.ticket.selections[0].choix")).isEqualTo("Nikola Krstovic (ou son remplaçant)");
+
+        regler(id, selections(id).getFirst(), "GAGNE").attendu(200);
+
+        Rep apres = ticket(id);
+        assertThat(apres.montant("$.gainNet")).isEqualByComparingTo("0.36");
+        assertThat(apres.montant("$.selections[0].cote")).isEqualByComparingTo("1.72");
+        assertThat(apres.montant("$.selections[0].coteProposee")).isEqualByComparingTo("1.83");
+    }
+
+    @Test
+    void sansCoteSaisieLaSelectionLieeReprendLaCoteDuJournal() {
+        configurer();
+        long p = proposition("2026-11-27", "Foot", "PSG - OM", "Résultat", "PSG", "1.55", 2);
+
+        Rep r = post("/tickets", """
+                {"datePose": "%s", "categorieId": %d, "mise": 5, "selections": [{"propositionId": %d}]}
+                """.formatted(SOIREE, idCategorie("Phare"), p)).attendu(201);
+
+        assertThat(r.montant("$.ticket.selections[0].cote")).isEqualByComparingTo("1.55");
+        assertThat(r.montant("$.ticket.selections[0].coteProposee")).isEqualByComparingTo("1.55");
+        assertThat(r.<Boolean>lire("$.ticket.selections[0].remplacant")).isFalse();
+        assertThat(r.texte("$.ticket.selections[0].choix")).isEqualTo("PSG");
+    }
+
+    @Test
+    void uneSelectionPersoN_aPasDeCoteProposee() {
+        configurer();
+
+        Rep r = creerSimple(SOIREE, "10", "1.85").attendu(201);
+
+        assertThat(r.texte("$.ticket.selections[0].coteProposee")).isNull();
+    }
+
+    @Test
+    void lAjoutEtLeRetraitDeLaVarianteRemplacantSurUnTicketExistant() {
+        configurer();
+        long p = proposition("2026-11-27", "Football", "Lecce - Atalanta", "Buteur", "Nikola Krstovic", "1.83", 2);
+        long id = creer("""
+                {"datePose": "%s", "categorieId": %d, "mise": 1,
+                 "selections": [{"propositionId": %d, "cote": 1.80}]}
+                """.formatted(SOIREE, idCategorie("Fun"), p));
+        int selection = selections(id).getFirst();
+
+        put("/tickets/" + id, modifRemplacant(id, selection, "1.72", "true")).attendu(200);
+        Rep avec = ticket(id);
+        assertThat(avec.<Boolean>lire("$.selections[0].remplacant")).isTrue();
+        assertThat(avec.texte("$.selections[0].choix")).isEqualTo("Nikola Krstovic (ou son remplaçant)");
+        assertThat(avec.montant("$.selections[0].cote")).isEqualByComparingTo("1.72");
+        assertThat(avec.montant("$.selections[0].coteProposee")).as("le snapshot ne bouge pas").isEqualByComparingTo("1.83");
+
+        // idempotent : renvoyer true ne double pas le suffixe
+        put("/tickets/" + id, modifRemplacant(id, selection, "1.72", "true")).attendu(200);
+        assertThat(ticket(id).texte("$.selections[0].choix")).isEqualTo("Nikola Krstovic (ou son remplaçant)");
+
+        put("/tickets/" + id, modifRemplacant(id, selection, "1.80", "false")).attendu(200);
+        Rep sans = ticket(id);
+        assertThat(sans.<Boolean>lire("$.selections[0].remplacant")).isFalse();
+        assertThat(sans.texte("$.selections[0].choix")).isEqualTo("Nikola Krstovic");
+
+        // remplacant absent : inchangé
+        put("/tickets/" + id, modifRemplacant(id, selection, "1.80", null)).attendu(200);
+        assertThat(ticket(id).<Boolean>lire("$.selections[0].remplacant")).isFalse();
+    }
+
+    private String modifRemplacant(long ticketId, int selection, String cote, String remplacant) {
+        return """
+                {"datePose": "%s", "categorieId": %d, "mise": 1, "coteFinale": %s,
+                 "selections": [{"id": %d, "cote": %s %s}]}
+                """.formatted(SOIREE, idCategorie("Fun"), cote, selection, cote,
+                remplacant == null ? "" : ", \"remplacant\": " + remplacant);
+    }
+
     // ---- règlement des sélections ----
 
     @Test
