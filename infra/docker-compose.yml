@@ -21,6 +21,9 @@ services:
       retries: 6
     mem_limit: 256m
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
 
   bankroll-app:
     build:
@@ -28,6 +31,13 @@ services:
       dockerfile: Dockerfile
     image: bankroll-app:latest
     container_name: bankroll-app
+    # UID/GID de l'utilisateur de l'hôte propriétaire de secrets/google-sa.json (chmod 600) : le secret monté
+    # n'est lisible que par lui, et l'appli n'écrit rien sur disque. Valeurs par défaut : `id -u` / `id -g` de « ubuntu ».
+    user: "${BANKROLL_UID:-1000}:${BANKROLL_GID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     depends_on:
       bankroll-db:
         condition: service_healthy
@@ -60,6 +70,9 @@ services:
       start_period: 60s
     mem_limit: 512m
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
 
 # Clé du compte de service Google (jamais dans Git : secrets/ est ignoré). Montée en lecture seule.
 secrets:
