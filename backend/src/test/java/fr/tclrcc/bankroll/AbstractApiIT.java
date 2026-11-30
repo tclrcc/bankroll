@@ -19,6 +19,7 @@ import com.jayway.jsonpath.JsonPath;
 import fr.tclrcc.bankroll.importjournal.JournalSheetsClient;
 import fr.tclrcc.bankroll.proposition.Proposition;
 import fr.tclrcc.bankroll.proposition.PropositionRepository;
+import fr.tclrcc.bankroll.proposition.domaine.CleStable;
 import fr.tclrcc.bankroll.proposition.domaine.PropositionLue;
 import fr.tclrcc.bankroll.proposition.domaine.ResultatProposition;
 
@@ -77,6 +78,17 @@ public abstract class AbstractApiIT extends AbstractIntegrationTest {
         return envoyer("DELETE", chemin, null);
     }
 
+    /** Envoi d'un corps brut (image), avec la session et le jeton CSRF. */
+    protected Rep postOctets(String chemin, String contentType, byte[] corps) {
+        return new Rep(browser.sendBytes("POST", BASE + chemin, contentType, corps,
+                Map.of("X-XSRF-TOKEN", browser.cookie("XSRF-TOKEN"))));
+    }
+
+    /** Idem, sans jeton CSRF. */
+    protected Rep postOctetsSansCsrf(String chemin, String contentType, byte[] corps) {
+        return new Rep(browser.sendBytes("POST", BASE + chemin, contentType, corps, Map.of()));
+    }
+
     private Rep envoyer(String methode, String chemin, String json) {
         return new Rep(browser.sendJson(methode, BASE + chemin, json,
                 Map.of("X-XSRF-TOKEN", browser.cookie("XSRF-TOKEN"))));
@@ -88,8 +100,7 @@ public abstract class AbstractApiIT extends AbstractIntegrationTest {
         PropositionLue lue = new PropositionLue(LocalDate.parse(date), sport, "Compétition", match, marche, choix,
                 new BigDecimal(cote), ResultatProposition.EN_ATTENTE, null, null, null, "Principal", "✅", "Skill v3",
                 "Résultat", ligne);
-        return propositions.save(new Proposition("cle-" + date + "-" + match + "-" + marche + "-" + choix, lue,
-                Instant.now())).getId();
+        return propositions.save(new Proposition(CleStable.base(lue.identite()), lue, Instant.now())).getId();
     }
 
     /** Résultat du journal : GAGNE, PERDU, REMBOURSE ou EN_ATTENTE. */

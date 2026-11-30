@@ -49,6 +49,15 @@ public final class TestHttpClient {
         return send(builder);
     }
 
+    public HttpResponse<String> sendBytes(String method, String path, String contentType, byte[] body,
+            Map<String, String> headers) {
+        HttpRequest.Builder builder = request(path)
+                .header("Content-Type", contentType)
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
+        headers.forEach(builder::header);
+        return send(builder);
+    }
+
     public HttpResponse<String> postForm(String path, Map<String, String> form, Map<String, String> headers) {
         String body = form.entrySet().stream()
                 .map(e -> enc(e.getKey()) + "=" + enc(e.getValue()))

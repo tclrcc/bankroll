@@ -51,7 +51,12 @@ import fr.tclrcc.bankroll.ticket.domaine.SelectionsFatales;
 import fr.tclrcc.bankroll.ticket.domaine.StatutDerive;
 import fr.tclrcc.bankroll.ticket.domaine.StatutTicket;
 
-/** SPEC.md, annexe A : un test par cas obligatoire. Java pur, sans Spring. */
+/**
+ * SPEC.md, annexe A : un test par cas obligatoire. Java pur, sans Spring. Les cas 23 à 28 (lecture d'une capture, qui
+ * demande Tesseract pour les deux premiers) sont dans le paquet {@code capture}, avec leur numéro dans le nom du test :
+ * {@code LectureFixturesTest}, {@code ParseurTicketBetclicTest}, {@code RapprochementJournalTest} et
+ * {@code ControlesCaptureTest}.
+ */
 class AnnexeATest {
 
     private static final LocalDate SOIREE = LocalDate.of(2026, 11, 27);
