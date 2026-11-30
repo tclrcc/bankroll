@@ -11,7 +11,7 @@ Appli perso de gestion de bankroll paris sportifs (Betclic), PWA mobile. Référ
 ```
 backend/    Spring Boot (fr.tclrcc.bankroll), context path /bankroll, API sous /bankroll/api
 frontend/   Angular, base href /bankroll/
-infra/      docker-compose.yml, .env.example, nginx/bankroll.conf, hash-password.sh
+infra/      docker-compose.yml, .env.example, nginx/bankroll.conf, backup.sh, hash-password.sh, generer-icones.py
 Dockerfile  build multi-étapes : Angular → jar Spring Boot → image unique
 ```
 
@@ -132,8 +132,70 @@ L'appli n'écoute que sur `127.0.0.1:8095` du VPS. Tunnel (MobaXterm : *Tunnelin
 
 ## nginx (hôte)
 
-`infra/nginx/bankroll.conf` est un bloc `location` à **inclure** dans le `server { }` HTTPS existant ; aucune conf existante n'est modifiée :
+`infra/nginx/bankroll.conf` est un bloc `location` à **inclure** dans le `server { }` HTTPS existant ; aucune conf existante n'est modifiée. Sur ce VPS, ce `server { listen 443 ssl; }` est dans `/etc/nginx/sites-available/myassistantbet.conf` (il sert aussi FreshRSS). Ajouter la ligne `include` juste après `include snippets/freshrss-location.conf;` :
 ```nginx
 include /home/ubuntu/dev/bankroll/infra/nginx/bankroll.conf;
 ```
-puis `sudo nginx -t && sudo systemctl reload nginx`. La mise en production complète est l'objet du lot 8.
+puis `sudo nginx -t && sudo systemctl reload nginx`.
+
+Ce `server { }` impose `auth_basic` à tout : le bloc Bankroll le désactive (`auth_basic off;`), l'appli ayant sa propre connexion. Sans cela, double mot de passe et PWA non installable (manifest et service worker en 401).
+
+## Mise en service (checklist)
+
+À faire dans l'ordre, une seule fois. Rien ici ne touche aux autres applis du VPS.
+
+1. **Variables** : `infra/.env` rempli (voir « Lancement local », étapes 1 à 3) avec `APP_COOKIE_SECURE=true`, `JOURNAL_SHEET_ID`, et `chmod 600 infra/.env`.
+2. **Clé Google** (lecture seule) : `secrets/google-sa.json` en `600`, propriétaire = l'utilisateur sous lequel tourne le conteneur (`user:` du compose, par défaut `1000:1000` = `ubuntu`) :
+   ```bash
+   chmod 700 secrets && chmod 600 secrets/google-sa.json
+   ```
+   ```bash
+   id -u && id -g && stat -c '%U %a' secrets/google-sa.json
+   ```
+   Si l'UID/GID affichés ne sont pas `1000`, ajouter `BANKROLL_UID` / `BANKROLL_GID` dans `infra/.env`. Partager le Sheets en **Lecteur** avec l'e-mail du compte de service.
+3. **Démarrage** :
+   ```bash
+   docker compose -f infra/docker-compose.yml up -d --build
+   ```
+   ```bash
+   docker ps --filter name=bankroll --format '{{.Names}} {{.Status}} {{.Ports}}'
+   ```
+   `bankroll-app` et `bankroll-db` doivent être `healthy` ; seul port publié : `127.0.0.1:8095->8080`.
+4. **nginx** : ajouter la ligne `include` (section précédente), puis `sudo nginx -t && sudo systemctl reload nginx`.
+5. **Vérification HTTPS** (remplacer `<hote>` par le nom d'hôte du VPS) :
+   ```bash
+   curl -sI https://<hote>/bankroll/ | head -3
+   ```
+   ```bash
+   curl -s https://<hote>/bankroll/api/health
+   ```
+   ```bash
+   curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://<hote>/bankroll/manifest.webmanifest
+   ```
+   Attendu : `200`, `{"status":"UP"}`, `200 application/manifest+json`. Sans session, `https://<hote>/bankroll/api/auth/me` répond `401` (et non une demande d'authentification basique).
+6. **Premier réglage** depuis le téléphone : se connecter en cochant « Rester connecté », renseigner Paramètres (capital initial, date de début, unité), puis « Synchroniser » le journal.
+7. **PWA** : dans Chrome Android, ouvrir `https://<hote>/bankroll/`, menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil »). L'icône « Bankroll » (B clair sur fond sombre) apparaît ; l'appli s'ouvre en plein écran, sans barre d'adresse. Contrôle : DevTools → Application → Manifest sans erreur, service worker `ngsw-worker.js` activé (scope `/bankroll/`).
+8. **Remember-me** : se déconnecter, se reconnecter avec « Rester connecté », fermer complètement l'appli, la rouvrir : elle doit rouvrir sur l'accueil sans redemander le mot de passe (cookies `JSESSIONID` et `remember-me`, `Secure`, `HttpOnly`, `SameSite=Lax`, chemin `/bankroll`).
+9. **Sauvegarde** : installer la tâche cron (section suivante), la lancer une fois à la main et vérifier le fichier créé.
+10. **Redémarrage** : après un `sudo reboot` (ou `docker restart bankroll-app bankroll-db`), l'appli repart seule (`restart: unless-stopped`).
+
+## Sauvegarde / restauration
+
+`infra/backup.sh` : `pg_dump` compressé de `bankroll-db` dans `~/backups/bankroll/bankroll-AAAA-MM-JJ_HHMMSS.sql.gz` (`600`), rotation 14 jours, aucun dump vide ou corrompu ne remplace une sauvegarde. Cron de l'utilisateur `ubuntu` (`crontab -e`), chaque nuit à 04:15 :
+```cron
+15 4 * * * /home/ubuntu/dev/bankroll/infra/backup.sh >> /home/ubuntu/backups/bankroll/backup.log 2>&1
+```
+Ne pas laisser `~/backups/bankroll` hors du périmètre de la sauvegarde OVH du VPS : c'est elle qui protège contre la perte du disque. Restauration dans une base vide (l'appli arrêtée) :
+```bash
+docker compose -f infra/docker-compose.yml stop bankroll-app
+```
+```bash
+gunzip -c ~/backups/bankroll/bankroll-AAAA-MM-JJ_HHMMSS.sql.gz | docker exec -i bankroll-db psql -U bankroll -d bankroll -v ON_ERROR_STOP=1
+```
+```bash
+docker compose -f infra/docker-compose.yml start bankroll-app
+```
+
+## Icônes PWA
+
+Générées localement, sans dépendance (`python3 infra/generer-icones.py`) : monogramme « B » clair sur fond `#0e1116`, tailles 72 à 512 px (`any`), 192 et 512 px `maskable`, `apple-touch-icon` et `favicon.ico`, dans `frontend/public/`. Nom sur l'écran d'accueil : « Bankroll » (`manifest.webmanifest`).
