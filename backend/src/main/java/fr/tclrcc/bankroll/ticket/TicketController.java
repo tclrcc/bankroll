@@ -53,9 +53,10 @@ class TicketController {
             @RequestParam(required = false) StatutTicket statut,
             @RequestParam(required = false) String sport,
             @RequestParam(required = false) Origine origine,
+            @RequestParam(required = false) Boolean freebet,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int taille) {
-        return service.lister(new FiltreTickets(du, au, categorieId, statut, sport, origine), page, taille);
+        return service.lister(new FiltreTickets(du, au, categorieId, statut, sport, origine, freebet), page, taille);
     }
 
     @PutMapping("/{id}")

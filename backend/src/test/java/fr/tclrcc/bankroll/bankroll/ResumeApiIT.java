@@ -108,6 +108,33 @@ class ResumeApiIT extends AbstractApiIT {
     }
 
     @Test
+    void resteSoireeDepuisLePlafondEtLesMisesDeLaJourneeCourante() {
+        configurer("FIXE", "5.00", ", \"plafondSoiree\": 30");
+        assertThat(get("/bankroll/resume").attendu(200).montant("$.resteSoiree")).isEqualByComparingTo("30.00");
+
+        creer("12", "");
+        creer("50", ", \"freebet\": true"); // freebet : hors plafond
+        long annule = creer("7", "");
+        post("/tickets/" + annule + "/annulation", null).attendu(200); // annulé : hors plafond
+
+        assertThat(get("/bankroll/resume").attendu(200).montant("$.resteSoiree")).isEqualByComparingTo("18.00");
+
+        creer("20", ", \"depassementAccepte\": true, \"motifDepassement\": \"envie\"");
+        assertThat(get("/bankroll/resume").attendu(200).montant("$.resteSoiree"))
+                .as("négatif quand le plafond est dépassé").isEqualByComparingTo("-2.00");
+    }
+
+    @Test
+    void resteSoireeNulSansPlafond() {
+        configurer();
+        creer("12", "");
+
+        Rep r = get("/bankroll/resume").attendu(200);
+
+        assertThat(r.corps()).contains("\"resteSoiree\":null");
+    }
+
+    @Test
     void compteLesDepassementsDuMois() {
         configurer("FIXE", "5.00", ", \"plafondSoiree\": 15");
         creer("10", "");

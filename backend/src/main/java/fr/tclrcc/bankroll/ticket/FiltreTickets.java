@@ -13,10 +13,11 @@ import jakarta.persistence.criteria.Subquery;
 
 /**
  * Filtres de l'historique (SPEC §8). La période porte sur la journée de jeu, bornes incluses ; le sport est
- * celui d'au moins une sélection du ticket.
+ * celui d'au moins une sélection du ticket. {@code freebet} : {@code false} écarte les tickets freebet (mise par
+ * défaut), {@code true} ne garde qu'eux, null les garde tous.
  */
 record FiltreTickets(LocalDate du, LocalDate au, Long categorieId, StatutTicket statut, String sport,
-        Origine origine) {
+        Origine origine, Boolean freebet) {
 
     Specification<Ticket> specification() {
         return (root, query, cb) -> {
@@ -35,6 +36,9 @@ record FiltreTickets(LocalDate du, LocalDate au, Long categorieId, StatutTicket 
             }
             if (origine != null) {
                 predicats.add(cb.equal(root.get("origine"), origine));
+            }
+            if (freebet != null) {
+                predicats.add(cb.equal(root.get("freebet"), freebet));
             }
             if (sport != null && !sport.isBlank()) {
                 Subquery<Long> sousRequete = query.subquery(Long.class);

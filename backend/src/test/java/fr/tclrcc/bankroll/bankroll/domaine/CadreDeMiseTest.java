@@ -43,6 +43,27 @@ class CadreDeMiseTest {
     }
 
     @Test
+    void resteSoireeEstLePlafondMoinsLesMisesNonFreebetNonAnnuleesDeLaJournee() {
+        List<TicketBankroll> tickets = List.of(
+                ticket(SOIREE, StatutTicket.EN_COURS, "10", false, null),
+                ticket(SOIREE, StatutTicket.PERDU, "5.50", false, "-5.50"),
+                ticket(SOIREE, StatutTicket.REMBOURSE, "4", false, "0"), // compté : la mise a été engagée
+                ticket(SOIREE, StatutTicket.ANNULE, "9", false, "0"), // annulé chez Betclic : ignoré
+                ticket(SOIREE, StatutTicket.EN_COURS, "20", true, null), // freebet : ignoré
+                ticket(SOIREE.minusDays(1), StatutTicket.PERDU, "8", false, "-8")); // autre journée
+
+        assertThat(CadreDeMise.resteSoiree(PLAFOND_30, tickets, SOIREE)).isEqualByComparingTo("10.50");
+    }
+
+    @Test
+    void resteSoireeNegatifQuandLePlafondEstDejaDepasseEtNullSansPlafond() {
+        List<TicketBankroll> tickets = List.of(ticket(SOIREE, StatutTicket.EN_COURS, "35", false, null));
+
+        assertThat(CadreDeMise.resteSoiree(PLAFOND_30, tickets, SOIREE)).isEqualByComparingTo("-5.00");
+        assertThat(CadreDeMise.resteSoiree(LimitesMise.AUCUNE, tickets, SOIREE)).isNull();
+    }
+
+    @Test
     void aucuneLimiteConfiguree() {
         List<TicketBankroll> deja = List.of(ticket(SOIREE, StatutTicket.PERDU, "500", false, "-500"));
 

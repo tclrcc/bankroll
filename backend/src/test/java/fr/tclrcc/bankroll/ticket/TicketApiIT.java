@@ -418,6 +418,20 @@ class TicketApiIT extends AbstractApiIT {
         get("/tickets?du=hier").problem(400);
     }
 
+    @Test
+    void filtreFreebetPourLaMiseParDefaut() {
+        configurer();
+        long confiance = idCategorie("Confiance");
+        long reel = creer(simple("2026-11-27T19:30:00Z", confiance, "10", "2.00", ""));
+        long freebet = creer(simple("2026-11-28T19:30:00Z", confiance, "5", "2.00", ", \"freebet\": true"));
+
+        assertThat(ids("")).containsExactly((int) freebet, (int) reel);
+        assertThat(ids("?freebet=false")).containsExactly((int) reel);
+        assertThat(ids("?freebet=false&categorieId=" + confiance + "&taille=1"))
+                .as("dernier ticket non freebet de la catégorie").containsExactly((int) reel);
+        assertThat(ids("?freebet=true")).containsExactly((int) freebet);
+    }
+
     private List<Integer> ids(String requete) {
         return get("/tickets" + requete).attendu(200).lire("$.contenu[*].id");
     }

@@ -21,6 +21,9 @@ public sealed interface ResumeReponse {
      * @param depassementsDuMois nombre de tickets (journée de jeu) et de dépôts (date) du mois enregistrés avec
      *                       « Je dépasse volontairement ma limite » (SPEC §6)
      * @param alertes        stop-loss hebdo / mensuel atteints (bandeau permanent jusqu'à la fin de la période)
+     * @param resteSoiree    plafond soirée − mises non freebet non annulées de la journée de jeu courante (négatif
+     *                       si dépassé) ; null sans plafond. Alerte préventive de l'étape 2 : le 409 reste le
+     *                       contrôle final
      */
     record Configure(
             boolean configure,
@@ -35,7 +38,8 @@ public sealed interface ResumeReponse {
             Bilan bilanMois,
             long aRegler,
             long depassementsDuMois,
-            List<Alerte> alertes) implements ResumeReponse {
+            List<Alerte> alertes,
+            BigDecimal resteSoiree) implements ResumeReponse {
     }
 
     /**

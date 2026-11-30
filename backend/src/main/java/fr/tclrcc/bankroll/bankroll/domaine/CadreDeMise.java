@@ -64,6 +64,18 @@ public final class CadreDeMise {
     }
 
     /**
+     * Ce qu'il reste à miser sur la journée de jeu avant le plafond soirée : {@code plafond − Σ mises non freebet non
+     * annulées} (voir {@link #misesDeLaJournee}). Négatif si le plafond est déjà dépassé ; null sans plafond.
+     */
+    public static BigDecimal resteSoiree(LimitesMise limites, List<TicketBankroll> tickets, LocalDate journee) {
+        Objects.requireNonNull(limites, "limites");
+        if (limites.plafondSoiree() == null) {
+            return null;
+        }
+        return Montants.euros(limites.plafondSoiree().subtract(misesDeLaJournee(tickets, journee)));
+    }
+
+    /**
      * Stop-loss atteints pour la semaine (lundi → dimanche, en journées de jeu) et le mois calendaire contenant
      * {@code journee} : perte nette de la période ≥ seuil. Sert aussi au bandeau permanent de l'accueil.
      */
