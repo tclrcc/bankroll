@@ -19,6 +19,10 @@ public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecif
 
     List<Ticket> findByStatut(StatutTicket statut);
 
+    /** Tous les tickets avec catégorie et sélections, en une requête (statistiques). */
+    @Query("select distinct t from Ticket t join fetch t.categorie left join fetch t.selections")
+    List<Ticket> findAllAvecSelections();
+
     /** Tickets ayant au moins une sélection liée à l'une de ces propositions (report des résultats, SPEC §7). */
     @Query("select distinct t from Ticket t join t.selections s where s.proposition.id in :propositionIds")
     List<Ticket> findAvecSelectionsLieesA(@Param("propositionIds") Collection<Long> propositionIds);

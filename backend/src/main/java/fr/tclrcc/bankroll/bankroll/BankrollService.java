@@ -4,7 +4,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +57,13 @@ public class BankrollService {
         return CalculBankroll.unite(p.getModeUnite(), p.getValeurUnite(), debutMois);
     }
 
+    /** Unité à une journée donnée (celle de son mois), calculée une seule fois par mois : pour les statistiques. */
+    public Function<LocalDate, BigDecimal> uniteParJournee(Parametres p, List<MouvementBankroll> mvts,
+            List<TicketBankroll> tkts) {
+        Map<YearMonth, BigDecimal> memo = new HashMap<>();
+        return journee -> memo.computeIfAbsent(YearMonth.from(journee), mois -> unite(p, journee, mvts, tkts));
+    }
+
     @Transactional(readOnly = true)
     public List<TicketBankroll> ticketsDomaine() {
         return tickets.findAll().stream().map(Ticket::versBankroll).toList();
@@ -99,7 +109,7 @@ public class BankrollService {
                 bilan(tkts, journee, journee),
                 bilan(tkts, lundi, lundi.plusDays(6)),
                 bilan(tkts, mois.atDay(1), mois.atEndOfMonth()),
-                aRegler, depassements, alertes);
+                aRegler, depassements, alertes, CadreDeMise.resteSoiree(p.limites(), tkts, journee));
     }
 
     private static LocalDate finDePeriode(Depassement d, LocalDate lundi, YearMonth mois) {

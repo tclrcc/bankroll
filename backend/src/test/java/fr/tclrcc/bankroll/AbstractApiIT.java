@@ -97,6 +97,13 @@ public abstract class AbstractApiIT extends AbstractIntegrationTest {
         jdbc.update("UPDATE proposition SET resultat = ? WHERE id = ?", resultat, propositionId);
     }
 
+    /** Remplace les colonnes Statut, Niveau du pari, Version skill et Famille d'une proposition du journal. */
+    protected void caracteriserProposition(long propositionId, String statut, String niveauPari, String versionSkill,
+            String famille) {
+        jdbc.update("UPDATE proposition SET statut_proposition = ?, niveau_pari = ?, version_skill = ?, famille = ? "
+                + "WHERE id = ?", statut, niveauPari, versionSkill, famille, propositionId);
+    }
+
     protected void retirerDuJournal(long propositionId) {
         jdbc.update("UPDATE proposition SET vue_au_dernier_import = false WHERE id = ?", propositionId);
     }
