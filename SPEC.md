@@ -77,12 +77,15 @@ Non-objectifs V1 : prédiction, calcul de value/edge/Kelly, conseils de mise aut
 ### 4.4 `Selection`
 - `id`, `ticketId`, `ordre`
 - `sport`, `competition`, `match`, `dateMatch` (nullable)
-- `marche`, `choix`, `cote`
+- `marche`, `choix`
+- `cote` : **la cote réellement prise chez Betclic**, éditable à l'étape 2 (pré-remplie avec la cote du journal pour une sélection liée). C'est elle qui sert au pré-remplissage de la cote finale (§5.4) et aux statistiques par sélection.
+- `coteProposee` (nullable) : snapshot de la cote du journal au moment de la liaison ; `null` pour une sélection perso. Elle ne change plus ensuite (migration : `coteProposee = cote` pour les sélections liées existantes).
 - `famille` (texte, reprend la colonne « Famille » du journal si liée ; sinon choisie dans la liste des familles connues)
+- `remplacant` (bool, défaut `false`) : variante « ou son remplaçant » des familles **Buteur** et **Décisif**. Quand elle est posée, le `choix` se termine par « (ou son remplaçant) » (ajouté une seule fois, retiré quand la variante est levée). Les statistiques par famille ventilent Buteur et Décisif selon ce drapeau (§8)
 - `resultat` : `EN_ATTENTE` | `GAGNE` | `PERDU` | `ANNULE`
 - `resultatImporte` (bool : résultat repris automatiquement du journal)
 - `propositionId` (nullable) → origine `SKILL` si renseigné, sinon `PERSO`
-- Snapshot : à la liaison, copier les champs de la proposition (le journal peut changer ensuite)
+- Snapshot : à la liaison, copier les champs de la proposition, `coteProposee` comprise (le journal peut changer ensuite)
 - Si la proposition est déjà `G`/`P`/`R` au moment de la liaison (saisie après le match, ou ajout d'une sélection liée à un ticket existant), le résultat est reporté tout de suite avec `resultatImporte = true` (règle de §7).
 - Un ticket se modifie avec ses sélections : ajout, suppression, correction (au moins une sélection) ; le statut, le gain net et l'origine sont recalculés.
 
@@ -140,7 +143,7 @@ Recalculé à chaque mise à jour de sélection, **sauf** si le statut a été p
 Une sélection `ANNULE` compte pour une cote de 1. L'appli **propose** une cote recalculée = `coteFinale / Π(cotes annulées)` (approximation, le boost peut changer), l'affiche comme « estimée », et invite Tony à saisir `gainCredite` si le montant Betclic diffère. Ne jamais l'appliquer sans affichage.
 
 ### 5.4 Cote pré-remplie à la saisie
-Produit des cotes des sélections, arrondi à 2 décimales, **éditable** (Betclic peut afficher autre chose : boost, arrondis). La valeur enregistrée est celle saisie.
+Produit des cotes **réellement prises** des sélections (§4.4 `cote`), arrondi à 2 décimales, **éditable** (Betclic peut afficher autre chose : boost, arrondis). La valeur enregistrée est celle saisie ; une cote finale saisie à la main n'est jamais écrasée par un recalcul. Pour un simple, la cote de la sélection et la cote finale restent synchronisées dans les deux sens.
 
 ### 5.5 Bankroll
 - `bankrollCourante = capitalInitial + Σ DEPOT − Σ RETRAIT + Σ AJUSTEMENT + Σ gainNet (tickets réglés)`
@@ -184,10 +187,10 @@ Les freebets ne comptent pas dans le plafond soirée ni dans le stop-loss. Le ta
 | Écran | Contenu |
 |---|---|
 | **Accueil** | Bankroll courante, disponible, mises engagées, solde freebet, unité du mois, bilan du jour / semaine / mois, bandeaux d'alerte, bouton flottant « + Ticket », raccourci « À régler (n) » |
-| **Nouveau ticket** (cœur de l'appli) | Étape 1 : propositions de la journée de jeu (± 1 jour), **groupées par match**, triées par heure ; filtre sport ; chaque proposition affiche statut, niveau, marché, choix, cote ; cases à cocher. Bouton « + Sélection perso » (match avec autocomplétion sur les matchs du jour, marché, choix, cote). Étape 2 : cote finale pré-remplie (§5.4), mise (raccourcis : 1 u, 2 u, 5 €, 10 €), catégorie (dernière utilisée par défaut), freebet, ressenti, note. Enregistrer. **Objectif : ≤ 20 s et ≤ 6 taps pour un combiné de 3 propositions** |
-| **À régler** | Tickets `EN_COURS`, sélections avec boutons G / P / A en un tap, cash out, `gainCredite` |
-| **Historique** | Liste filtrable (période, catégorie, statut, sport, origine), détail ticket, modification, suppression avec confirmation |
-| **Stats** | Courbe de bankroll ; tableaux : par catégorie, par nombre de sélections (1, 2, 3, 4, 5+), par famille, par sport, par origine, par ressenti, par version de skill, par niveau de pari ; « sélections fatales » ; comparaison théorique (§5.6). Période sélectionnable |
+| **Nouveau ticket** (cœur de l'appli) | Étape 1 : propositions de la journée de jeu (± 1 jour), **groupées par match**, triées par heure ; filtre sport ; cases à cocher. **Tous les matchs sont pliés par défaut** : l'en-tête affiche le match, la compétition, le nombre de propositions et le nombre de cochées ; une flèche déplie, « Tout déplier / Tout replier » agit sur tous, un match reste déplié tant qu'il a une proposition cochée. Quand toutes les propositions d'un match ont un résultat G/P/R, le match passe dans une section repliée « Matchs terminés (n) » en bas de liste. Une proposition déjà dans un ticket non annulé porte le badge « Jouée ×n » et sa ligne est grisée, mais reste cochable (même sélection en simple et en combiné). Bouton « + Sélection perso » (match avec autocomplétion sur les matchs du jour, marché, choix, cote). Étape 2 : chaque sélection affiche sa **cote prise**, éditable, pré-remplie avec la cote du journal (« Cote du journal : x » quand elle diffère) ; pour les familles Buteur et Décisif, une bascule « + remplaçant » ajoute « (ou son remplaçant) » au choix, pose `remplacant = true` et met le focus sur la cote ; cote finale pré-remplie (§5.4), mise (raccourcis : 0,25 u · 0,5 u · 1 u · 2 u · 5 € · 10 €, les fractions d'unité arrondies au centime HALF_UP ; 1 u par défaut), catégorie (dernière utilisée par défaut), freebet, ressenti, note. Enregistrer. **Objectif : ≤ 20 s ; combiné de 3 propositions de matchs différents en 6 taps sur l'écran (« Tout déplier », 3 cases, Continuer, Enregistrer), 7 depuis « + Ticket »** (le pliage par défaut coûte un tap par rapport à la version précédente : 5 / 6) |
+| **À régler** | Tickets `EN_COURS`, sélections avec boutons G / P / A en un tap, cash out. Le gain crédité n'est pas affiché d'emblée : lien « Corriger le gain » (ouvert d'emblée si un montant est déjà enregistré) vers le champ « Montant versé par Betclic (si différent) » avec l'aide « Seulement si Betclic a versé un autre montant que le calcul (boost, sélection annulée). Montant total versé, mise comprise. » (= `gainCredite`, §4.3) |
+| **Historique** | Liste filtrable (période, catégorie, statut, sport, origine). Titre de ligne lisible : simple → « Match · choix » (« Lecce - Atalanta · Nikola Krstovic ») ; combiné → « Combiné (4) · Cagliari - Milan AC, Espanyol - Getafe +2 » (les deux premiers matchs distincts, puis le nombre de matchs restants) ; catégorie, heure, mise, cote et statut inchangés. **Réglage rapide** sur un ticket `EN_COURS` : boutons G / P / A sur la ligne pour un simple ; pour un combiné, la ligne se déplie avec les sélections et leurs boutons (même composant que « À régler »). Détail ticket, modification, suppression avec confirmation |
+| **Stats** | Courbe de bankroll ; tableaux : par catégorie, par nombre de sélections (1, 2, 3, 4, 5+), par famille, par sport, par origine, par ressenti, par version de skill, par niveau de pari ; « sélections fatales » ; comparaison théorique (§5.6). Période sélectionnable. Dans les tableaux par famille (et les sélections fatales par famille), **Buteur et Décisif sont ventilés par remplaçant** : « Buteur · avec remplaçant » / « Buteur · sans remplaçant » (idem Décisif) |
 | **Mouvements** | Dépôts, retraits, freebets reçus, ajustements |
 | **Paramètres** | §4.1, catégories, état et rapport du dernier import, bouton Synchroniser |
 
@@ -248,3 +251,4 @@ UI sobre, lisible au soleil, thème sombre par défaut. Montants : vert positif,
 19. Unité POURCENTAGE 2 % d'une bankroll de 263 € → 5,26 € arrondi à 5,50 €
 20. Freebet 10 € sur ticket REMBOURSE → solde freebet inchangé
 21. Unité 5,10 € → 5,00 €
+22. Cote proposée 1,83, cote prise 1,72 (« Nikola Krstovic (ou son remplaçant) »), simple 0,50 € gagné → +0,36 € ; la sélection est enregistrée à 1,72 et garde `coteProposee` = 1,83
