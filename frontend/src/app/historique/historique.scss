@@ -36,12 +36,43 @@
   flex-direction: column;
   gap: 0.25rem;
   margin-bottom: 0.6rem;
-  color: var(--texte);
-  text-decoration: none;
 
   small {
     color: var(--texte-doux);
   }
+}
+
+.ticket-lien {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--texte);
+  text-decoration: none;
+}
+
+.titre {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.reglage-rapide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--bordure);
+  color: var(--texte-doux);
+}
+
+.deplier {
+  align-self: flex-start;
+  min-height: 2.75rem;
 }
 
 .ligne {
@@ -52,6 +83,7 @@
 }
 
 .mise {
+  flex: none;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -64,12 +96,6 @@
 
 .gain {
   font-variant-numeric: tabular-nums;
-}
-
-.resume {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .plus {

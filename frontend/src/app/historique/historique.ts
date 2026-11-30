@@ -1,19 +1,24 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { Api, Categorie, FiltreTickets, StatutTicket, Ticket } from '../core/api';
+import { Api, Categorie, FiltreTickets, ResultatSelection, SelectionTicket, StatutTicket, Ticket, problemeDe } from '../core/api';
 import { CotePipe, EurosPipe, aujourdhuiParis, classeGain, formatDateHeure } from '../core/format';
-import { LIBELLES_STATUT } from '../a-regler/reglement-ticket';
-import { LIBELLES_ORIGINE, jourMoinsJours, premierDuMois } from './libelles';
+import { ReglementTicket, LIBELLES_STATUT } from '../a-regler/reglement-ticket';
+import { ResultatBoutons } from '../a-regler/resultat-boutons';
+import { LIBELLES_ORIGINE, jourMoinsJours, premierDuMois, titreTicket } from './libelles';
 
 const TAILLE_PAGE = 20;
 
 type Periode = 'tout' | '7j' | 'mois' | 'perso';
 
-/** Historique (SPEC §8) : liste filtrable des tickets, plus récents d'abord, « Charger plus » ; détail au tap. */
+/**
+ * Historique (SPEC §8) : liste filtrable des tickets, plus récents d'abord, « Charger plus » ; détail au tap. Un ticket
+ * EN_COURS se règle depuis la ligne : G / P / A pour un simple, ligne dépliable (composant de « À régler ») pour un
+ * combiné.
+ */
 @Component({
   selector: 'app-historique',
-  imports: [RouterLink, CotePipe, EurosPipe],
+  imports: [RouterLink, CotePipe, EurosPipe, ResultatBoutons, ReglementTicket],
   templateUrl: './historique.html',
   styleUrl: './historique.scss',
 })
@@ -34,6 +39,11 @@ export class Historique implements OnInit {
   protected readonly totalPages = signal(0);
   protected readonly chargement = signal(true);
   protected readonly erreur = signal<string | null>(null);
+  /** Combinés dépliés (réglage des sélections depuis la ligne). */
+  protected readonly ouverts = signal<ReadonlySet<number>>(new Set());
+  /** Simples dont un règlement est en cours (boutons désactivés) et dernière erreur de règlement rapide. */
+  protected readonly occupes = signal<ReadonlySet<number>>(new Set());
+  protected readonly erreurReglage = signal<{ id: number; message: string } | null>(null);
 
   /** Réponses plus anciennes que la dernière requête lancée : ignorées. */
   private sequence = 0;
@@ -73,14 +83,57 @@ export class Historique implements OnInit {
     this.charger(0);
   }
 
-  protected titre(t: Ticket): string {
-    return t.nbSelections > 1 ? `Combiné ×${t.nbSelections}` : 'Simple';
+  protected readonly titre = titreTicket;
+
+  protected estOuvert(id: number): boolean {
+    return this.ouverts().has(id);
   }
 
-  /** Résumé d'une ligne : « PSG, Plus de 2,5 buts… ». */
-  protected resume(t: Ticket): string {
-    const [premiere, ...autres] = t.selections;
-    return premiere ? `${premiere.choix}${autres.length > 0 ? ` +${autres.length}` : ''}` : '';
+  protected basculer(id: number): void {
+    this.ouverts.update((ouverts) => {
+      const suivant = new Set(ouverts);
+      if (!suivant.delete(id)) {
+        suivant.add(id);
+      }
+      return suivant;
+    });
+  }
+
+  /** Un combiné se déplie tant qu'il est en cours (ou tant qu'il est déplié : le dernier tap le solde). */
+  protected reglable(t: Ticket): boolean {
+    return t.nbSelections > 1 && (t.statut === 'EN_COURS' || this.estOuvert(t.id));
+  }
+
+  /** Remplace le ticket dans la liste : le serveur a recalculé statut, gain net et sélections. */
+  protected majTicket(maj: Ticket): void {
+    this.tickets.update((liste) => liste.map((t) => (t.id === maj.id ? maj : t)));
+  }
+
+  /** Règlement d'un simple depuis la ligne (même appel que « À régler »). */
+  protected reglerSimple(t: Ticket, s: SelectionTicket, resultat: ResultatSelection): void {
+    if (this.occupes().has(t.id)) {
+      return;
+    }
+    this.occupes.update((o) => new Set(o).add(t.id));
+    this.erreurReglage.set(null);
+    this.api.regler(t.id, s.id, resultat).subscribe({
+      next: (maj) => {
+        this.majTicket(maj);
+        this.finirReglage(t.id);
+      },
+      error: (error: unknown) => {
+        this.erreurReglage.set({ id: t.id, message: problemeDe(error)?.detail ?? 'Mise à jour impossible. Réessayez.' });
+        this.finirReglage(t.id);
+      },
+    });
+  }
+
+  private finirReglage(id: number): void {
+    this.occupes.update((o) => {
+      const suivant = new Set(o);
+      suivant.delete(id);
+      return suivant;
+    });
   }
 
   protected choisirPeriode(periode: Periode): void {

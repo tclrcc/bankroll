@@ -26,46 +26,6 @@
   }
 }
 
-.resultats {
-  display: flex;
-  gap: 0.4rem;
-  flex-shrink: 0;
-}
-
-.res {
-  width: 3rem;
-  height: 3rem;
-  border: 2px solid var(--bordure);
-  border-radius: var(--rayon);
-  background: var(--surface-2);
-  color: var(--texte);
-  font-weight: 800;
-  font-size: 1.1rem;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.6;
-  }
-
-  &.actif.res-GAGNE {
-    background: var(--positif);
-    border-color: var(--positif);
-    color: var(--fond);
-  }
-
-  &.actif.res-PERDU {
-    background: var(--negatif);
-    border-color: var(--negatif);
-    color: var(--fond);
-  }
-
-  &.actif.res-ANNULE {
-    background: var(--avertissement);
-    border-color: var(--avertissement);
-    color: var(--fond);
-  }
-}
-
 .statut {
   margin: 0;
   font-weight: 600;
@@ -84,6 +44,13 @@
 
   input {
     min-width: 0;
+  }
+
+  .aide {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--texte-doux);
+    font-size: 0.9rem;
   }
 }
 

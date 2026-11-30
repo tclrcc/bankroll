@@ -9,7 +9,7 @@ import { Ticket } from '../core/api';
 import { aujourdhuiParis } from '../core/format';
 import { CATEGORIES, norm, selectionTicket, ticket } from '../testing/fixtures';
 import { Historique } from './historique';
-import { jourMoinsJours, premierDuMois } from './libelles';
+import { jourMoinsJours, premierDuMois, titreTicket } from './libelles';
 
 @Component({ template: 'detail' })
 class DetailBidon {}
@@ -39,6 +39,13 @@ describe('Historique', () => {
   const q = <T extends HTMLElement>(sel: string) => racine().querySelector<T>(sel);
   const qa = <T extends HTMLElement>(sel: string) => [...racine().querySelectorAll<T>(sel)];
   const bouton = (texte: string) => qa<HTMLButtonElement>('button').find((b) => norm(b.textContent) === texte);
+
+  async function taper(element: HTMLElement | undefined) {
+    expect(element, 'élément à toucher introuvable').toBeTruthy();
+    element!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
 
   const page = (contenu: Ticket[], numero = 0, totalPages = 1, total = contenu.length) => ({
     contenu,
@@ -108,16 +115,16 @@ describe('Historique', () => {
     const cartes = qa('.ticket-carte');
     expect(cartes).toHaveLength(3);
     const premiere = norm(cartes[0].textContent);
-    expect(premiere).toContain('Simple');
+    expect(premiere).toContain('PSG - OM · PSG');
     expect(premiere).toContain('10,00 €');
     expect(premiere).toContain('@ 1,85');
     expect(premiere).toContain('Confiance');
     expect(premiere).toContain('Gagné');
     expect(premiere).toContain('+8,50 €');
     expect(cartes[0].querySelector('.gain')!.classList).toContain('positif');
-    expect(cartes[0].getAttribute('href')).toBe('/historique/1');
+    expect(cartes[0].querySelector('a')!.getAttribute('href')).toBe('/historique/1');
 
-    expect(norm(cartes[1].textContent)).toContain('Combiné ×2');
+    expect(norm(cartes[1].textContent)).toContain('Combiné (2) · PSG - OM');
     expect(norm(cartes[1].textContent)).toContain('Fun');
     expect(cartes[1].querySelector('.gain')!.classList).toContain('negatif');
     expect(norm(cartes[1].querySelector('.gain')!.textContent)).toMatch(/^[-−]5,00 €$/);
@@ -125,6 +132,136 @@ describe('Historique', () => {
     expect(norm(cartes[2].textContent)).toContain('freebet');
     expect(cartes[2].querySelector('.gain')).toBeNull(); // pas de gain tant que le ticket est en cours
     expect(norm(q('h1')!.textContent)).toBe('Historique (3)');
+  });
+
+  describe('titre de ligne lisible', () => {
+    it('simple : « Match · choix »', async () => {
+      await ouvrir(
+        page([
+          ticket(1, [selectionTicket(10, { match: 'Lecce - Atalanta', choix: 'Nikola Krstovic' })], { statut: 'GAGNE', gainNet: 1 }),
+        ]),
+      );
+      expect(norm(q('.ticket-carte .titre')!.textContent)).toBe('Lecce - Atalanta · Nikola Krstovic');
+    });
+
+    it('combiné : « Combiné (n) · deux premiers matchs +reste »', async () => {
+      await ouvrir(
+        page([
+          ticket(
+            1,
+            [
+              selectionTicket(10, { match: 'Cagliari - Milan AC' }),
+              selectionTicket(11, { match: 'Espanyol - Getafe' }),
+              selectionTicket(12, { match: 'Lecce - Atalanta' }),
+              selectionTicket(13, { match: 'Brest - Lens' }),
+            ],
+            { statut: 'PERDU', gainNet: -5 },
+          ),
+        ]),
+      );
+      expect(norm(q('.ticket-carte .titre')!.textContent)).toBe('Combiné (4) · Cagliari - Milan AC, Espanyol - Getafe +2');
+    });
+
+    it('garde catégorie, heure, mise, cote et statut', async () => {
+      await ouvrir(page([gagne(1)]));
+      const carte = norm(q('.ticket-carte')!.textContent);
+      expect(carte).toContain('Confiance');
+      expect(carte).toContain('10,00 €');
+      expect(carte).toContain('@ 1,85');
+      expect(carte).toContain('Gagné');
+      expect(carte).toMatch(/\d{2}:\d{2}/);
+    });
+  });
+
+  describe('réglage rapide depuis la liste', () => {
+    const simpleEnCours = (id = 1) => ticket(id, [selectionTicket(id * 10, { choix: 'PSG' })], { statut: 'EN_COURS', mise: 5, coteFinale: 2 });
+    const combineEnCours = () =>
+      ticket(2, [selectionTicket(20, { choix: 'A', match: 'A - B' }), selectionTicket(21, { choix: 'C', match: 'C - D' })], {
+        statut: 'EN_COURS',
+      });
+    const boutonsRapides = (carte: Element) => [...carte.querySelectorAll<HTMLButtonElement>('.reglage-rapide .res')];
+
+    it('un simple EN_COURS affiche G / P / A directement sur la ligne', async () => {
+      await ouvrir(page([simpleEnCours()]));
+
+      expect(boutonsRapides(q('.ticket-carte')!).map((b) => b.textContent)).toEqual(['G', 'P', 'A']);
+      expect(bouton('Régler les sélections')).toBeUndefined();
+    });
+
+    it('ne propose rien sur un ticket déjà réglé', async () => {
+      await ouvrir(page([gagne(1)]));
+
+      expect(q('.reglage-rapide')).toBeNull();
+      expect(bouton('Régler les sélections')).toBeUndefined();
+    });
+
+    it('règle le simple en un tap puis met la ligne à jour', async () => {
+      await ouvrir(page([simpleEnCours()]));
+
+      boutonsRapides(q('.ticket-carte')!)[0].click();
+      const requete = http.expectOne({ method: 'PUT', url: 'api/tickets/1/selections/10/resultat' });
+      expect(requete.request.body).toEqual({ resultat: 'GAGNE' });
+      requete.flush(ticket(1, [selectionTicket(10, { choix: 'PSG', resultat: 'GAGNE' })], { statut: 'GAGNE', gainNet: 5, mise: 5, coteFinale: 2 }));
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+
+      const carte = norm(q('.ticket-carte')!.textContent);
+      expect(carte).toContain('Gagné');
+      expect(carte).toContain('+5,00 €');
+      expect(q('.reglage-rapide')).toBeNull();
+    });
+
+    it('envoie P et A avec les autres boutons', async () => {
+      await ouvrir(page([simpleEnCours()]));
+
+      boutonsRapides(q('.ticket-carte')!)[1].click();
+      http.expectOne({ method: 'PUT', url: 'api/tickets/1/selections/10/resultat' }).flush(simpleEnCours());
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      boutonsRapides(q('.ticket-carte')!)[2].click();
+      const requete = http.expectOne({ method: 'PUT', url: 'api/tickets/1/selections/10/resultat' });
+      expect(requete.request.body).toEqual({ resultat: 'ANNULE' });
+      requete.flush(simpleEnCours());
+    });
+
+    it('affiche l’erreur du serveur sur la ligne et garde les boutons', async () => {
+      await ouvrir(page([simpleEnCours()]));
+
+      boutonsRapides(q('.ticket-carte')!)[0].click();
+      http.expectOne('api/tickets/1/selections/10/resultat').flush({ detail: 'Ticket introuvable' }, { status: 404, statusText: 'Not Found' });
+      harness.detectChanges();
+
+      expect(norm(q('.ticket-carte .bandeau.danger')!.textContent)).toBe('Ticket introuvable');
+      expect(boutonsRapides(q('.ticket-carte')!)).toHaveLength(3);
+      expect(boutonsRapides(q('.ticket-carte')!)[0].disabled).toBe(false);
+    });
+
+    it('un combiné EN_COURS se déplie avec ses sélections et leurs boutons G / P / A', async () => {
+      await ouvrir(page([combineEnCours()]));
+      expect(q('.reglage-rapide')).toBeNull();
+      expect(qa('app-reglement-ticket')).toHaveLength(0);
+
+      await taper(bouton('Régler les sélections'));
+      expect(qa('app-reglement-ticket')).toHaveLength(1);
+      expect(qa('app-reglement-ticket .selection')).toHaveLength(2);
+
+      qa<HTMLButtonElement>('app-reglement-ticket .selection')[0].querySelectorAll<HTMLButtonElement>('.res')[1].click();
+      const requete = http.expectOne({ method: 'PUT', url: 'api/tickets/2/selections/20/resultat' });
+      expect(requete.request.body).toEqual({ resultat: 'PERDU' });
+      requete.flush(
+        ticket(2, [selectionTicket(20, { choix: 'A', match: 'A - B', resultat: 'PERDU' }), selectionTicket(21, { choix: 'C', match: 'C - D' })], {
+          statut: 'PERDU',
+          gainNet: -5,
+        }),
+      );
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+
+      expect(norm(q('.ticket-carte')!.textContent)).toContain('Perdu');
+      expect(qa('app-reglement-ticket')).toHaveLength(1); // le panneau reste ouvert après le règlement
+      await taper(bouton('Replier'));
+      expect(qa('app-reglement-ticket')).toHaveLength(0);
+    });
   });
 
   it('indique quand aucun ticket ne correspond', async () => {
@@ -230,7 +367,7 @@ describe('Historique', () => {
       await apres(lente, [gagne(1)]);
 
       expect(qa('.ticket-carte')).toHaveLength(1);
-      expect(q('.ticket-carte')!.getAttribute('href')).toBe('/historique/2');
+      expect(q('.ticket-carte a')!.getAttribute('href')).toBe('/historique/2');
     });
   });
 
@@ -244,7 +381,7 @@ describe('Historique', () => {
       expect(requete.request.params.get('page')).toBe('1');
       await apres(requete, [gagne(3)], 1, 2);
 
-      expect(qa('.ticket-carte').map((c) => c.getAttribute('href'))).toEqual(['/historique/1', '/historique/2', '/historique/3']);
+      expect(qa('.ticket-carte a').map((c) => c.getAttribute('href'))).toEqual(['/historique/1', '/historique/2', '/historique/3']);
       expect(bouton('Charger plus')).toBeUndefined(); // dernière page
     });
 
@@ -272,3 +409,24 @@ describe('Historique', () => {
     expect(norm(q('.bandeau.danger')!.textContent)).toContain("Impossible de charger l'historique.");
   });
 });
+
+describe('titreTicket', () => {
+  const sel = (match: string, choix = 'X') => selectionTicket(1, { match, choix });
+
+  it('simple : « Match · choix »', () => {
+    expect(titreTicket(ticket(1, [sel('Lecce - Atalanta', 'Nikola Krstovic')]))).toBe('Lecce - Atalanta · Nikola Krstovic');
+  });
+
+  it('combiné de 2 : les deux matchs, sans « + »', () => {
+    expect(titreTicket(ticket(1, [sel('A - B'), sel('C - D')]))).toBe('Combiné (2) · A - B, C - D');
+  });
+
+  it('combiné de 4 : deux matchs puis « +2 »', () => {
+    expect(titreTicket(ticket(1, [sel('A - B'), sel('C - D'), sel('E - F'), sel('G - H')]))).toBe('Combiné (4) · A - B, C - D +2');
+  });
+
+  it('plusieurs sélections du même match : le match n’est listé qu’une fois', () => {
+    expect(titreTicket(ticket(1, [sel('A - B'), sel('A - B'), sel('C - D')]))).toBe('Combiné (3) · A - B, C - D');
+  });
+});
+

@@ -76,22 +76,46 @@
   }
 
   @for (t of tickets(); track t.id) {
-    <a class="carte ticket-carte" [routerLink]="['/historique', t.id]">
-      <span class="ligne">
-        <strong>{{ titre(t) }}@if (t.freebet) { <span class="badge">freebet</span> }</strong>
-        <span class="mise">{{ t.mise | euros }} <small>@ {{ t.coteFinale | cote }}</small></span>
-      </span>
-      <span class="ligne">
-        <small>{{ dateHeure(t.datePose) }} · {{ t.categorie.libelle }}</small>
-        <span class="statut-gain">
-          <span class="badge statut-{{ t.statut }}">{{ libelleStatut(t) }}</span>
-          @if (t.gainNet !== null) {
-            <strong class="gain" [class]="gain(t.gainNet)">{{ t.gainNet | euros: true }}</strong>
-          }
+    <article class="carte ticket-carte">
+      <a class="ticket-lien" [routerLink]="['/historique', t.id]">
+        <span class="ligne">
+          <strong class="titre">{{ titre(t) }}</strong>
+          <span class="mise">{{ t.mise | euros }} <small>@ {{ t.coteFinale | cote }}</small>@if (t.freebet) { <span class="badge">freebet</span> }</span>
         </span>
-      </span>
-      <small class="resume">{{ resume(t) }}</small>
-    </a>
+        <span class="ligne">
+          <small>{{ dateHeure(t.datePose) }} · {{ t.categorie.libelle }}</small>
+          <span class="statut-gain">
+            <span class="badge statut-{{ t.statut }}">{{ libelleStatut(t) }}</span>
+            @if (t.gainNet !== null) {
+              <strong class="gain" [class]="gain(t.gainNet)">{{ t.gainNet | euros: true }}</strong>
+            }
+          </span>
+        </span>
+      </a>
+
+      @if (t.statut === 'EN_COURS' && t.nbSelections === 1) {
+        <div class="reglage-rapide">
+          <span>Régler</span>
+          <app-resultat-boutons
+            [selection]="t.selections[0]"
+            [desactive]="occupes().has(t.id)"
+            (choisi)="reglerSimple(t, t.selections[0], $event)"
+          />
+        </div>
+        @if (erreurReglage(); as e) {
+          @if (e.id === t.id) { <p class="bandeau danger" role="alert">{{ e.message }}</p> }
+        }
+      }
+
+      @if (reglable(t)) {
+        <button type="button" class="lien deplier" [attr.aria-expanded]="estOuvert(t.id)" (click)="basculer(t.id)">
+          {{ estOuvert(t.id) ? 'Replier' : 'Régler les sélections' }}
+        </button>
+        @if (estOuvert(t.id)) {
+          <app-reglement-ticket [ticket]="t" (ticketChange)="majTicket($event)" />
+        }
+      }
+    </article>
   }
 
   @if (chargement()) {

@@ -1,7 +1,8 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, inject, input, linkedSignal, output, signal } from '@angular/core';
 
 import { Api, ResultatSelection, SelectionTicket, Ticket, problemeDe } from '../core/api';
 import { CotePipe, EurosPipe, classeGain, lireDecimal, versSaisie } from '../core/format';
+import { ResultatBoutons } from './resultat-boutons';
 
 export const LIBELLES_STATUT: Record<string, string> = {
   EN_COURS: 'En cours',
@@ -19,7 +20,7 @@ export const LIBELLES_STATUT: Record<string, string> = {
  */
 @Component({
   selector: 'app-reglement-ticket',
-  imports: [CotePipe, EurosPipe],
+  imports: [CotePipe, EurosPipe, ResultatBoutons],
   templateUrl: './reglement-ticket.html',
   styleUrl: './reglement-ticket.scss',
   host: { '[attr.aria-busy]': 'occupe()' },
@@ -37,12 +38,11 @@ export class ReglementTicket {
   protected readonly cashOutOuvert = signal(false);
   protected readonly erreur = signal<string | null>(null);
   protected readonly gain = classeGain;
-
-  protected readonly boutons: { resultat: ResultatSelection; lettre: string; libelle: string }[] = [
-    { resultat: 'GAGNE', lettre: 'G', libelle: 'Gagné' },
-    { resultat: 'PERDU', lettre: 'P', libelle: 'Perdu' },
-    { resultat: 'ANNULE', lettre: 'A', libelle: 'Annulé' },
-  ];
+  /**
+   * « Corriger le gain » : replié par défaut ; déjà ouvert quand un montant versé est enregistré (il prime sur le
+   * calcul, autant le voir). Suit l'enregistrement ou l'effacement du montant.
+   */
+  protected readonly gainOuvert = linkedSignal(() => this.ticket().gainCredite !== null);
 
   protected readonly present = (valeur: string | null): boolean => !!valeur;
 
@@ -58,10 +58,9 @@ export class ReglementTicket {
     return valeur == null ? '' : versSaisie(valeur);
   }
 
-  /** Un tap sur le résultat déjà posé le remet « en attente ». */
+  /** {@code resultat} : déjà « en attente » quand Tony retape le résultat posé (voir {@link ResultatBoutons}). */
   protected regler(t: Ticket, s: SelectionTicket, resultat: ResultatSelection): void {
-    const cible = s.resultat === resultat ? 'EN_ATTENTE' : resultat;
-    this.appliquer(this.api.regler(t.id, s.id, cible));
+    this.appliquer(this.api.regler(t.id, s.id, resultat));
   }
 
   protected validerCashOut(t: Ticket, saisie: string): void {

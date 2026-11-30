@@ -19,26 +19,14 @@
         </span>
       }
     </div>
-    <div class="resultats" role="group" [attr.aria-label]="'Résultat de ' + s.choix">
-      @for (b of boutons; track b.resultat) {
-        <button
-          type="button"
-          class="res res-{{ b.resultat }}"
-          [class.actif]="s.resultat === b.resultat"
-          [attr.aria-pressed]="s.resultat === b.resultat"
-          [attr.aria-label]="b.libelle"
-          [disabled]="occupe()"
-          (click)="regler(t, s, b.resultat)"
-        >{{ b.lettre }}</button>
-      }
-    </div>
+    <app-resultat-boutons [selection]="s" [desactive]="occupe()" (choisi)="regler(t, s, $event)" />
   </div>
 }
 
 @if (t.coteEstimee !== null) {
   <p class="bandeau avertissement" role="status">
     Cote estimée : <strong>{{ t.coteEstimee | cote }}</strong> (estimée, sélection annulée = cote 1). Vérifiez sur Betclic et
-    saisissez le montant crédité si différent.
+    corrigez le gain si le montant versé diffère.
   </p>
 }
 
@@ -52,11 +40,18 @@
 }
 
 @if (accepteGainCredite(t)) {
-  <div class="ligne-saisie">
-    <label for="gain-{{ t.id }}">Gain crédité (€)</label>
-    <input #gainSaisi id="gain-{{ t.id }}" inputmode="decimal" autocomplete="off" [value]="valeurSaisie(t.gainCredite)" placeholder="montant total crédité" />
-    <button type="button" class="bouton bouton-secondaire" [disabled]="occupe()" (click)="validerGainCredite(t, gainSaisi.value)">OK</button>
-  </div>
+  @if (gainOuvert()) {
+    <div class="ligne-saisie">
+      <label for="gain-{{ t.id }}">Montant versé par Betclic (si différent)</label>
+      <input #gainSaisi id="gain-{{ t.id }}" inputmode="decimal" autocomplete="off" [value]="valeurSaisie(t.gainCredite)" placeholder="montant total versé" />
+      <button type="button" class="bouton bouton-secondaire" [disabled]="occupe()" (click)="validerGainCredite(t, gainSaisi.value)">OK</button>
+      <p class="aide">
+        Seulement si Betclic a versé un autre montant que le calcul (boost, sélection annulée). Montant total versé, mise comprise.
+      </p>
+    </div>
+  } @else {
+    <button type="button" class="lien" (click)="gainOuvert.set(true)">Corriger le gain</button>
+  }
 }
 
 @if (t.statut === 'CASH_OUT') {

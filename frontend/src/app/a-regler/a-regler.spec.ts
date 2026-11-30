@@ -106,6 +106,10 @@ describe('À régler', () => {
     expect(racine().querySelectorAll('.ticket')).toHaveLength(1);
     expect(norm(racine().querySelector('h1')?.textContent)).toBe('À régler (0)');
 
+    // Le gain crédité est replié derrière « Corriger le gain » tant qu'aucun montant n'est enregistré.
+    expect(racine().querySelector('#gain-10')).toBeNull();
+    bouton('Corriger le gain')!.click();
+    fixture.detectChanges();
     const saisie = racine().querySelector<HTMLInputElement>('#gain-10')!;
     saisie.value = '27,50';
     bouton('OK')!.click();
@@ -127,7 +131,51 @@ describe('À régler', () => {
     const bandeau = racine().querySelector('.bandeau.avertissement')!;
     expect(norm(bandeau.textContent)).toContain('Cote estimée : 2,31');
     expect(norm(bandeau.textContent)).toContain('(estimée');
-    expect(norm(bandeau.textContent)).toContain('saisissez le montant crédité');
+    expect(norm(bandeau.textContent)).toContain('corrigez le gain si le montant versé diffère');
+  });
+
+  describe('gain crédité : « Montant versé par Betclic (si différent) »', () => {
+    const gagne = (surcharge: Partial<Ticket> = {}) =>
+      ticket(10, combine().selections.map((s) => ({ ...s, resultat: 'GAGNE' as const })), {
+        statut: 'GAGNE',
+        gainNet: 18.1,
+        ...surcharge,
+      });
+
+    it('est replié par défaut derrière le lien « Corriger le gain »', async () => {
+      await charger([gagne()]);
+
+      expect(bouton('Corriger le gain')).toBeTruthy();
+      expect(racine().querySelector('input[inputmode=decimal]')).toBeNull();
+      expect(norm(racine().textContent)).not.toContain('Montant versé par Betclic');
+    });
+
+    it('se déplie avec le libellé renommé et une aide d’une ligne', async () => {
+      await charger([gagne()]);
+      bouton('Corriger le gain')!.click();
+      fixture.detectChanges();
+
+      expect(norm(racine().querySelector('label[for=gain-10]')?.textContent)).toBe('Montant versé par Betclic (si différent)');
+      expect(norm(racine().querySelector('.ligne-saisie .aide')?.textContent)).toBe(
+        'Seulement si Betclic a versé un autre montant que le calcul (boost, sélection annulée). Montant total versé, mise comprise.',
+      );
+      expect(norm(racine().textContent)).not.toContain('Gain crédité (€)');
+      expect(bouton('Corriger le gain')).toBeUndefined();
+    });
+
+    it('s’affiche d’emblée quand un montant versé est déjà enregistré', async () => {
+      await charger([gagne({ gainCredite: 27.5, gainNet: 22.5 })]);
+
+      const saisie = racine().querySelector<HTMLInputElement>('#gain-10')!;
+      expect(saisie.value).toBe('27,5');
+      expect(bouton('Corriger le gain')).toBeUndefined();
+    });
+
+    it('n’existe pas pour un ticket encore en cours', async () => {
+      await charger([combine()]);
+
+      expect(bouton('Corriger le gain')).toBeUndefined();
+    });
   });
 
   it('pose un cash out : saisie du montant, puis annulation possible', async () => {

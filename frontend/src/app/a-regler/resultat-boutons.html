@@ -1,0 +1,14 @@
+@let s = selection();
+<div class="resultats" role="group" [attr.aria-label]="'Résultat de ' + s.choix">
+  @for (b of boutons; track b.resultat) {
+    <button
+      type="button"
+      class="res res-{{ b.resultat }}"
+      [class.actif]="s.resultat === b.resultat"
+      [attr.aria-pressed]="s.resultat === b.resultat"
+      [attr.aria-label]="b.libelle"
+      [disabled]="desactive()"
+      (click)="choisir(b.resultat)"
+    >{{ b.lettre }}</button>
+  }
+</div>
