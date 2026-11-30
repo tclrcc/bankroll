@@ -27,12 +27,17 @@ final class StatsFixtures {
     }
 
     static SelectionStat sel(String sport, String famille, String marche, ResultatSelection resultat) {
-        return new SelectionStat(sport, famille, marche, resultat, false, null, null, null);
+        return new SelectionStat(sport, famille, marche, resultat, false, null, null, null, false);
     }
 
     /** Sélection liée à une proposition du journal. */
     static SelectionStat liee(String famille, ResultatSelection resultat, String statut, String niveau, String version) {
-        return new SelectionStat("Football", famille, "Marché", resultat, true, statut, niveau, version);
+        return new SelectionStat("Football", famille, "Marché", resultat, true, statut, niveau, version, false);
+    }
+
+    /** Sélection Buteur ou Décisif liée au journal, avec ou sans « ou son remplaçant ». */
+    static SelectionStat joueur(String famille, boolean remplacant, ResultatSelection resultat) {
+        return new SelectionStat("Football", famille, "Buteur", resultat, true, "Joueur", "⚠️", "Skill v3", remplacant);
     }
 
     static SelectionStat sel(ResultatSelection resultat) {

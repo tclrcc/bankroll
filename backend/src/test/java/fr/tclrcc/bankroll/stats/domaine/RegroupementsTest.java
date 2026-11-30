@@ -6,6 +6,7 @@ import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.J;
 import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.P;
 import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.W;
 import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.avec;
+import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.joueur;
 import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.liee;
 import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.sel;
 import static fr.tclrcc.bankroll.stats.domaine.StatsFixtures.simple;
@@ -152,9 +153,9 @@ class RegroupementsTest {
         Fatales f = Fatales.calculer(List.of(uneFatale, deuxPerdues, simplePerdu, combineGagne));
 
         assertThat(f.nbCombinesPerdus()).as("le simple perdu n'est pas un combiné").isEqualTo(2);
-        // Buteur : P (fatale), P, P, G = 4 sélections jouées, 1 fatale ; Résultat : G, G = 2 (l'annulée est exclue).
+        // Buteur (sans remplaçant) : P (fatale), P, P, G = 4 sélections jouées, 1 fatale ; Résultat : G, G = 2 (l'annulée est exclue).
         assertThat(f.parFamille()).extracting(LigneFatales::cle, LigneFatales::nbFatales, LigneFatales::nbEnCombine)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("Buteur", 1, 4),
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Buteur · sans remplaçant", 1, 4),
                         org.assertj.core.groups.Tuple.tuple("Résultat", 0, 2));
         assertThat(f.parFamille().getFirst().taux()).isEqualByComparingTo("0.2500");
         assertThat(f.parFamille().get(1).taux()).isEqualByComparingTo("0.0000");
@@ -168,5 +169,48 @@ class RegroupementsTest {
         assertThat(f.parFamille()).isEmpty();
         assertThat(f.parMarche()).isEmpty();
         assertThat(f.parStatutProposition()).isEmpty();
+    }
+
+    // ---- ventilation Buteur / Décisif par remplaçant (lot 10) ----
+
+    @Test
+    void butDecisifVentilesParRemplacantEtLesAutresFamillesInchangees() {
+        TicketStat sansRemplacant = simpleAvec(StatutTicket.GAGNE, "5", "3", joueur("Buteur", false, G));
+        TicketStat avecRemplacant = simpleAvec(StatutTicket.PERDU, "5", "-5", joueur("Buteur", true, P));
+        TicketStat avecRemplacantGagne = simpleAvec(StatutTicket.GAGNE, "5", "3", joueur("Buteur", true, G));
+        TicketStat decisif = simpleAvec(StatutTicket.PERDU, "5", "-5", joueur("Décisif", true, P));
+        TicketStat decisifSansAccent = simpleAvec(StatutTicket.GAGNE, "5", "4", joueur("decisif", false, G));
+        TicketStat resultat = simple(StatutTicket.GAGNE, "5", "2", G);
+
+        List<LigneSelections> familles = RegroupementSelections.regrouper(
+                List.of(sansRemplacant, avecRemplacant, avecRemplacantGagne, decisif, decisifSansAccent, resultat),
+                ClesSelection.FAMILLE);
+
+        assertThat(familles).extracting(LigneSelections::cle, LigneSelections::nbGagnees, LigneSelections::nbPerdues)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("Buteur · sans remplaçant", 1, 0),
+                        org.assertj.core.groups.Tuple.tuple("Buteur · avec remplaçant", 1, 1),
+                        org.assertj.core.groups.Tuple.tuple("Décisif · avec remplaçant", 0, 1),
+                        org.assertj.core.groups.Tuple.tuple("decisif · sans remplaçant", 1, 0),
+                        org.assertj.core.groups.Tuple.tuple("Résultat", 1, 0));
+        LigneSelections avec = familles.stream().filter(l -> l.cle().equals("Buteur · avec remplaçant")).findFirst()
+                .orElseThrow();
+        assertThat(avec.simples().gainNet()).as("bilan des simples de la variante").isEqualByComparingTo("-2.00");
+    }
+
+    @Test
+    void lesFatalesSontAussiVentileesParRemplacant() {
+        TicketStat fataleAvecRemplacant = ticket(J, StatutTicket.PERDU, "5", "-5", sel("Football", "Résultat", "1N2", G),
+                joueur("Buteur", true, P));
+
+        Fatales f = Fatales.calculer(List.of(fataleAvecRemplacant));
+
+        assertThat(f.parFamille()).extracting(LigneFatales::cle, LigneFatales::nbFatales)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Buteur · avec remplaçant", 1),
+                        org.assertj.core.groups.Tuple.tuple("Résultat", 0));
+    }
+
+    private static TicketStat simpleAvec(StatutTicket statut, String mise, String gain, SelectionStat selection) {
+        return ticket(J, statut, mise, gain, selection);
     }
 }

@@ -71,7 +71,7 @@ class StatsService {
 
     private static SelectionStat versStat(Selection s) {
         return new SelectionStat(s.getSport(), s.getFamille(), s.getMarche(), s.getResultat(), s.estLiee(),
-                s.getStatutProposition(), s.getNiveauPari(), s.getVersionSkill());
+                s.getStatutProposition(), s.getNiveauPari(), s.getVersionSkill(), s.isRemplacant());
     }
 
     private static PropositionStat versStat(Proposition p) {
