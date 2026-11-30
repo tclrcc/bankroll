@@ -9,8 +9,37 @@
         <span><b>{{ s.choix }}</b> <small>{{ s.match }} · {{ s.marche }}</small></span>
         <span class="recap-cote">{{ s.cote | cote }}</span>
       </p>
+      @if (ticketEdite() && s.id != null) {
+        @if (correction() === s.cle) {
+          <div class="correction" [formGroup]="formCorrection" (keydown.enter)="$event.preventDefault(); validerCorrection()">
+            <label class="champ"><span>Match</span><input formControlName="match" autocomplete="off" /></label>
+            <label class="champ"><span>Marché</span><input formControlName="marche" autocomplete="off" /></label>
+            <label class="champ"><span>Choix</span><input formControlName="choix" autocomplete="off" /></label>
+            <label class="champ"><span>Cote</span><input formControlName="cote" inputmode="decimal" autocomplete="off" /></label>
+            <div class="actions">
+              <button type="button" class="bouton bouton-secondaire" (click)="correction.set(null)">Annuler</button>
+              <button type="button" class="bouton" [disabled]="formCorrection.invalid" (click)="validerCorrection()">Valider</button>
+            </div>
+          </div>
+        } @else {
+          <button type="button" class="lien" (click)="ouvrirCorrection(s)">Corriger {{ s.choix }}</button>
+        }
+      }
     }
   </section>
+
+  @for (a of alertesAffichees(); track a.depassement.type) {
+    <p class="bandeau danger" role="alert">{{ libelleDepassement(a.depassement) }}</p>
+  }
+
+  @if (ticketEdite()) {
+    <section class="carte">
+      <label class="champ">
+        <span>Date et heure de pose <small>(heure de Paris)</small></span>
+        <input formControlName="datePose" type="datetime-local" />
+      </label>
+    </section>
+  }
 
   <section class="carte">
     <label class="champ">
@@ -43,6 +72,11 @@
         </button>
       }
     </div>
+    @if (resteSoiree() !== null) {
+      <p class="aide reste" [class.negatif]="resteDepasse()" [class.depasse]="resteDepasse()">
+        Reste ce soir : <strong>{{ resteSoiree() | euros }}</strong>
+      </p>
+    }
     @if (gainPossible(); as g) {
       <p class="aide">Gain net possible : <span class="positif">{{ g | euros: true }}</span>@if (form.controls.freebet.value) { (freebet) }</p>
     }

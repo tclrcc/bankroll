@@ -1,16 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule } from '@angular/forms';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { catchError, filter, of, switchMap } from 'rxjs';
+import { Observable, catchError, filter, of, switchMap } from 'rxjs';
 
-import { Api, Categorie, Depassement, Ressenti, problemeDe } from '../core/api';
-import { CotePipe, EurosPipe, formatEuros, lireDecimal, versSaisie } from '../core/format';
+import { Alerte, Api, Categorie, Depassement, Ressenti, Ticket, TicketEnregistre, problemeDe } from '../core/api';
+import { CotePipe, EurosPipe, formatEuros, lireDecimal, saisieParisVersInstant, versSaisie } from '../core/format';
 import { Preferences } from '../core/preferences';
 import { Toast } from '../core/toast';
 import { Brouillon } from './brouillon';
-import { construireCreation, raccourcisMise } from './calculs-ticket';
+import { SelectionChoisie, construireCreation, construireModification, raccourcisMise } from './calculs-ticket';
 import { EtatMise } from './etat-mise';
 
 const RESSENTIS: { valeur: Ressenti; libelle: string }[] = [
@@ -42,6 +42,12 @@ export class EtapeMise {
   /** Unité du mois (€) : sert aux raccourcis « 1 u » / « 2 u » et à l'avertissement > 5 unités. */
   readonly unite = input.required<number>();
   readonly categories = input.required<Categorie[]>();
+  /** Reste du plafond soirée (resume.resteSoiree, ajusté par l'écran en édition) ; null : pas de plafond. */
+  readonly resteSoiree = input<number | null>(null);
+  /** Stop-loss atteints (resume.alertes) : bandeau dès l'ouverture, le 409 reste le contrôle final. */
+  readonly alertes = input<Alerte[]>([]);
+  /** Ticket en cours de modification (SPEC §8, Historique) ; null : création. */
+  readonly ticketEdite = input<Ticket | null>(null);
   readonly modifier = output<void>();
 
   protected readonly ressentis = RESSENTIS;
@@ -66,7 +72,25 @@ export class EtapeMise {
     const seuil = this.unite() * 5;
     return mise !== null && this.unite() > 0 && mise > seuil ? formatEuros(seuil) : null;
   });
+  protected readonly resteDepasse = computed(() => {
+    const reste = this.resteSoiree();
+    const mise = this.mise();
+    return reste !== null && mise !== null && !this.valeurs().freebet && mise > reste;
+  });
+  /** Stop-loss déjà connus et pas encore signalés par un 409 (qui les affiche dans le bloc de dépassement). */
+  protected readonly alertesAffichees = computed(() =>
+    this.valeurs().freebet ? [] : this.alertes().filter((a) => !this.depassements().some((d) => d.type === a.depassement.type)),
+  );
   protected readonly coteProduit = this.brouillon.coteProduit;
+
+  /** Correction d'une sélection existante (édition) : clé de la ligne ouverte et petit formulaire. */
+  protected readonly correction = signal<string | null>(null);
+  protected readonly formCorrection = inject(NonNullableFormBuilder).group({
+    match: ['', Validators.required],
+    marche: ['', Validators.required],
+    choix: ['', Validators.required],
+    cote: ['', [Validators.required, (c: { value: string }) => ((lireDecimal(c.value) ?? 0) >= 1.01 ? null : { cote: true })]],
+  });
   protected readonly coteModifiee = computed(
     () => this.cote() !== null && this.coteProduit() !== null && this.cote() !== this.coteProduit(),
   );
@@ -139,6 +163,27 @@ export class EtapeMise {
     controle.setValue(controle.value === valeur ? null : valeur);
   }
 
+  protected ouvrirCorrection(s: SelectionChoisie): void {
+    this.formCorrection.setValue({ match: s.match, marche: s.marche, choix: s.choix, cote: versSaisie(s.cote) });
+    this.correction.set(s.cle);
+  }
+
+  protected validerCorrection(): void {
+    const cle = this.correction();
+    if (cle === null || this.formCorrection.invalid) {
+      this.formCorrection.markAllAsTouched();
+      return;
+    }
+    const v = this.formCorrection.getRawValue();
+    this.brouillon.corriger(cle, {
+      match: v.match.trim(),
+      marche: v.marche.trim(),
+      choix: v.choix.trim(),
+      cote: lireDecimal(v.cote)!,
+    });
+    this.correction.set(null);
+  }
+
   protected libelleDepassement(d: Depassement): string {
     switch (d.type) {
       case 'PLAFOND_SOIREE':
@@ -158,32 +203,43 @@ export class EtapeMise {
       return;
     }
     const v = this.form.getRawValue();
-    const requete = construireCreation(
-      {
-        categorieId: v.categorieId,
-        mise: lireDecimal(v.mise)!,
-        freebet: v.freebet,
-        coteFinale: lireDecimal(v.coteFinale)!,
-        boost: v.boost,
-        ressenti: v.ressenti,
-        note: v.note,
-        depassementAccepte: v.depassementAccepte,
-        motifDepassement: v.motifDepassement,
-      },
-      this.brouillon.selections(),
-    );
+    const valeurs = {
+      categorieId: v.categorieId,
+      mise: lireDecimal(v.mise)!,
+      freebet: v.freebet,
+      coteFinale: lireDecimal(v.coteFinale)!,
+      boost: v.boost,
+      ressenti: v.ressenti,
+      note: v.note,
+      depassementAccepte: v.depassementAccepte,
+      motifDepassement: v.motifDepassement,
+    };
+    const edite = this.ticketEdite();
+    let appel: Observable<TicketEnregistre>;
+    if (edite) {
+      const datePose = saisieParisVersInstant(v.datePose);
+      if (datePose === null) {
+        this.erreur.set('Date et heure de pose invalides.');
+        return;
+      }
+      appel = this.api.modifierTicket(edite.id, construireModification({ ...valeurs, datePose }, this.brouillon.selections()));
+    } else {
+      appel = this.api.creerTicket(construireCreation(valeurs, this.brouillon.selections()));
+    }
     this.enCours.set(true);
     this.erreur.set(null);
-    this.api.creerTicket(requete).subscribe({
+    appel.subscribe({
       next: (reponse) => {
-        this.preferences.memoriserCategorie(v.categorieId);
+        if (!edite) {
+          this.preferences.memoriserCategorie(v.categorieId);
+        }
         this.toast.afficher(
-          'Ticket enregistré',
+          edite ? 'Ticket modifié' : 'Ticket enregistré',
           reponse.avertissements.filter((a) => a.type === 'MISE_SUPERIEURE_5_UNITES').map(() =>
             `Mise supérieure à 5 unités (${formatEuros(reponse.ticket.mise)}).`),
         );
         this.enCours.set(false);
-        void this.router.navigate(['/']);
+        void this.router.navigate(edite ? ['/historique', reponse.ticket.id] : ['/']);
       },
       error: (error: unknown) => {
         this.enCours.set(false);

@@ -1,0 +1,104 @@
+<header class="entete">
+  <a routerLink="/" class="retour" aria-label="Retour à l'accueil">←</a>
+  <h1>Historique <small class="compteur">({{ total() }})</small></h1>
+</header>
+
+<main class="contenu">
+  <details class="carte filtres">
+    <summary>Filtres@if (nbFiltres() > 0) { <span class="badge">{{ nbFiltres() }}</span> }</summary>
+
+    <div class="puces" role="group" aria-label="Période">
+      <button type="button" class="puce" [class.actif]="periode() === 'tout'" (click)="choisirPeriode('tout')">Tout</button>
+      <button type="button" class="puce" [class.actif]="periode() === '7j'" (click)="choisirPeriode('7j')">7 jours</button>
+      <button type="button" class="puce" [class.actif]="periode() === 'mois'" (click)="choisirPeriode('mois')">Ce mois</button>
+    </div>
+
+    <div class="deux">
+      <label class="champ">
+        <span>Du</span>
+        <input type="date" [value]="du()" (change)="changer('du', $any($event.target).value)" aria-label="Du" />
+      </label>
+      <label class="champ">
+        <span>Au</span>
+        <input type="date" [value]="au()" (change)="changer('au', $any($event.target).value)" aria-label="Au" />
+      </label>
+    </div>
+
+    <div class="deux">
+      <label class="champ">
+        <span>Catégorie</span>
+        <select [value]="categorieId()" (change)="changerCategorie($any($event.target).value)" aria-label="Catégorie">
+          <option value="0">Toutes</option>
+          @for (c of categories(); track c.id) {
+            <option [value]="c.id">{{ c.libelle }}@if (!c.active) { (désactivée) }</option>
+          }
+        </select>
+      </label>
+      <label class="champ">
+        <span>Statut</span>
+        <select [value]="statut()" (change)="changerStatut($any($event.target).value)" aria-label="Statut">
+          <option value="">Tous</option>
+          @for (s of statuts; track s.valeur) {
+            <option [value]="s.valeur">{{ s.libelle }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="deux">
+      <label class="champ">
+        <span>Sport</span>
+        <input list="sports-historique" [value]="sport()" (change)="changer('sport', $any($event.target).value)" autocomplete="off" placeholder="Tous" aria-label="Sport" />
+        <datalist id="sports-historique">
+          @for (s of sportsUsuels; track s) {
+            <option [value]="s"></option>
+          }
+        </datalist>
+      </label>
+      <label class="champ">
+        <span>Origine</span>
+        <select [value]="origine()" (change)="changerOrigine($any($event.target).value)" aria-label="Origine">
+          <option value="">Toutes</option>
+          @for (o of origines; track o.valeur) {
+            <option [value]="o.valeur">{{ o.libelle }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (nbFiltres() > 0) {
+      <button type="button" class="lien" (click)="reinitialiser()">Réinitialiser les filtres</button>
+    }
+  </details>
+
+  @if (erreur(); as message) {
+    <p class="bandeau danger" role="alert">{{ message }} <button type="button" class="lien" (click)="recharger()">Réessayer</button></p>
+  }
+
+  @for (t of tickets(); track t.id) {
+    <a class="carte ticket-carte" [routerLink]="['/historique', t.id]">
+      <span class="ligne">
+        <strong>{{ titre(t) }}@if (t.freebet) { <span class="badge">freebet</span> }</strong>
+        <span class="mise">{{ t.mise | euros }} <small>@ {{ t.coteFinale | cote }}</small></span>
+      </span>
+      <span class="ligne">
+        <small>{{ dateHeure(t.datePose) }} · {{ t.categorie.libelle }}</small>
+        <span class="statut-gain">
+          <span class="badge statut-{{ t.statut }}">{{ libelleStatut(t) }}</span>
+          @if (t.gainNet !== null) {
+            <strong class="gain" [class]="gain(t.gainNet)">{{ t.gainNet | euros: true }}</strong>
+          }
+        </span>
+      </span>
+      <small class="resume">{{ resume(t) }}</small>
+    </a>
+  }
+
+  @if (chargement()) {
+    <p class="vide">Chargement…</p>
+  } @else if (tickets().length === 0 && !erreur()) {
+    <p class="vide">Aucun ticket pour ces filtres.</p>
+  } @else if (resteAcharger()) {
+    <button type="button" class="bouton bouton-secondaire plus" (click)="chargerPlus()">Charger plus</button>
+  }
+</main>

@@ -1,8 +1,10 @@
-import { propositionsDuJour, proposition, groupe, rapportImport } from '../testing/fixtures';
+import { propositionsDuJour, proposition, groupe, rapportImport, selectionTicket } from '../testing/fixtures';
 import {
   SelectionChoisie,
   coteProduit,
   construireCreation,
+  construireModification,
+  depuisSelectionTicket,
   estRetiree,
   filtrerGroupes,
   libelleJour,
@@ -148,6 +150,66 @@ describe('calculs du formulaire Nouveau ticket', () => {
       expect(
         construireCreation({ ...valeurs, depassementAccepte: true, motifDepassement: ' Match clé ' }, [choisie({})]),
       ).toMatchObject({ depassementAccepte: true, motifDepassement: 'Match clé' });
+    });
+  });
+
+  describe('corps de la modification', () => {
+    const valeurs = {
+      datePose: '2026-11-27T17:30:00.000Z',
+      categorieId: 2,
+      mise: 8,
+      freebet: false,
+      coteFinale: 3.1,
+      boost: true,
+      ressenti: 'SANS_AVIS' as const,
+      note: ' ',
+      depassementAccepte: false,
+      motifDepassement: 'ignoré',
+    };
+
+    it('envoie la liste complète : id pour l’existante, propositionId pour la nouvelle liée, champs pour la perso', () => {
+      const requete = construireModification(valeurs, [
+        choisie({ cle: 'p-1', id: 40, propositionId: 1, choix: 'PSG corrigé', cote: 1.6 }),
+        choisie({ cle: 's-41', id: 41, propositionId: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2 }),
+        choisie({ cle: 'p-9', propositionId: 9 }),
+        choisie({ cle: 'perso-1', propositionId: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3, sport: 'Football', competition: null }),
+      ]);
+      expect(requete).toEqual({
+        datePose: '2026-11-27T17:30:00.000Z',
+        categorieId: 2,
+        mise: 8,
+        freebet: false,
+        coteFinale: 3.1,
+        boost: true,
+        ressenti: 'SANS_AVIS',
+        note: null,
+        depassementAccepte: false,
+        motifDepassement: null,
+        selections: [
+          { id: 40, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG corrigé', cote: 1.6 },
+          { id: 41, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2 },
+          { propositionId: 9 },
+          { sport: 'Football', competition: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3 },
+        ],
+      });
+    });
+
+    it('n’envoie le motif que si le dépassement est accepté', () => {
+      expect(
+        construireModification({ ...valeurs, depassementAccepte: true, motifDepassement: ' Gros match ' }, [choisie({ id: 40 })]),
+      ).toMatchObject({ depassementAccepte: true, motifDepassement: 'Gros match' });
+    });
+  });
+
+  describe('sélections existantes d’un ticket', () => {
+    it('une sélection liée reprend la clé de sa proposition, une perso une clé propre', () => {
+      expect(depuisSelectionTicket(selectionTicket(40, { propositionId: 7, choix: 'PSG' }))).toMatchObject({
+        cle: 'p-7',
+        id: 40,
+        propositionId: 7,
+        choix: 'PSG',
+      });
+      expect(depuisSelectionTicket(selectionTicket(41))).toMatchObject({ cle: 's-41', id: 41, propositionId: null });
     });
   });
 });

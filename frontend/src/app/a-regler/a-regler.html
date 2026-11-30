@@ -15,7 +15,7 @@
   }
 
   @for (t of tickets(); track t.id) {
-    <article class="carte ticket" [class.regle]="t.statut !== 'EN_COURS'" [attr.aria-busy]="occupe() === t.id">
+    <article class="carte ticket" [class.regle]="t.statut !== 'EN_COURS'">
       <header class="ticket-tete">
         <div>
           <strong>{{ titre(t) }}</strong>
@@ -27,66 +27,7 @@
         </div>
       </header>
 
-      @for (s of t.selections; track s.id) {
-        <div class="selection">
-          <div class="selection-texte">
-            <span class="choix">{{ s.choix }}</span>
-            <small>{{ s.match }} · {{ s.marche }} · {{ s.cote | cote }}</small>
-          </div>
-          <div class="resultats" role="group" [attr.aria-label]="'Résultat de ' + s.choix">
-            @for (b of boutons; track b.resultat) {
-              <button
-                type="button"
-                class="res res-{{ b.resultat }}"
-                [class.actif]="s.resultat === b.resultat"
-                [attr.aria-pressed]="s.resultat === b.resultat"
-                [attr.aria-label]="b.libelle"
-                [disabled]="occupe() !== null"
-                (click)="regler(t, s, b.resultat)"
-              >{{ b.lettre }}</button>
-            }
-          </div>
-        </div>
-      }
-
-      @if (t.coteEstimee !== null) {
-        <p class="bandeau avertissement" role="status">
-          Cote estimée : <strong>{{ t.coteEstimee | cote }}</strong> (estimée, sélection annulée = cote 1). Vérifiez sur Betclic et
-          saisissez le montant crédité si différent.
-        </p>
-      }
-
-      @if (t.statut !== 'EN_COURS') {
-        <p class="statut">
-          {{ libelleStatut(t) }}
-          @if (t.gainNet !== null) {
-            · <strong [class]="gain(t.gainNet)">{{ t.gainNet | euros: true }}</strong>
-          }
-        </p>
-      }
-
-      @if (accepteGainCredite(t)) {
-        <div class="ligne-saisie">
-          <label for="gain-{{ t.id }}">Gain crédité (€)</label>
-          <input #gainSaisi id="gain-{{ t.id }}" inputmode="decimal" autocomplete="off" [value]="valeurSaisie(t.gainCredite)" placeholder="montant total crédité" />
-          <button type="button" class="bouton bouton-secondaire" [disabled]="occupe() !== null" (click)="validerGainCredite(t, gainSaisi.value)">OK</button>
-        </div>
-      }
-
-      @if (t.statut === 'CASH_OUT') {
-        <p class="statut">Cash out de {{ t.montantCashOut | euros }}</p>
-        <button type="button" class="bouton bouton-secondaire" [disabled]="occupe() !== null" (click)="annulerCashOut(t)">Annuler le cash out</button>
-      } @else if (t.statut === 'EN_COURS') {
-        @if (cashOutOuvert() === t.id) {
-          <div class="ligne-saisie">
-            <label for="co-{{ t.id }}">Cash out (€)</label>
-            <input #coSaisi id="co-{{ t.id }}" inputmode="decimal" autocomplete="off" placeholder="montant reçu" />
-            <button type="button" class="bouton" [disabled]="occupe() !== null" (click)="validerCashOut(t, coSaisi.value)">OK</button>
-          </div>
-        } @else {
-          <button type="button" class="bouton bouton-secondaire" (click)="cashOutOuvert.set(t.id)">Cash out</button>
-        }
-      }
+      <app-reglement-ticket [ticket]="t" (ticketChange)="maj($event)" />
     </article>
   }
 </main>

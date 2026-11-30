@@ -1,7 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 
-import { PropositionsParMatch, Proposition } from '../core/api';
-import { SelectionChoisie, cleProposition, coteProduit } from './calculs-ticket';
+import { PropositionsParMatch, Proposition, SelectionTicket } from '../core/api';
+import { SelectionChoisie, cleProposition, coteProduit, depuisSelectionTicket } from './calculs-ticket';
 
 /** Brouillon du ticket en cours de saisie : partagé entre l'étape 1 et l'étape 2 (fourni par l'écran). */
 @Injectable()
@@ -47,6 +47,16 @@ export class Brouillon {
       ...liste,
       { ...s, cle: `perso-${this.compteurPerso}`, propositionId: null, statutProposition: null, niveauPari: null },
     ]);
+  }
+
+  /** Édition d'un ticket : repart des sélections existantes (dans leur ordre). */
+  charger(existantes: readonly SelectionTicket[]): void {
+    this.selections.set(existantes.map(depuisSelectionTicket));
+  }
+
+  /** Correction d'une sélection du brouillon (édition) : match, marché, choix, cote. */
+  corriger(cle: string, champs: Pick<SelectionChoisie, 'match' | 'marche' | 'choix' | 'cote'>): void {
+    this.selections.update((liste) => liste.map((s) => (s.cle === cle ? { ...s, ...champs } : s)));
   }
 
   retirer(cle: string): void {

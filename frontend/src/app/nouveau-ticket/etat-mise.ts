@@ -1,8 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ValidationErrors, Validators } from '@angular/forms';
 
-import { Depassement, Ressenti } from '../core/api';
-import { lireDecimal, versSaisie } from '../core/format';
+import { Depassement, Ressenti, Ticket } from '../core/api';
+import { instantVersSaisieParis, lireDecimal, versSaisie } from '../core/format';
 
 function coteValide(c: AbstractControl<string>): ValidationErrors | null {
   const v = lireDecimal(c.value);
@@ -30,6 +30,8 @@ export class EtatMise {
     note: [''],
     depassementAccepte: [false],
     motifDepassement: [''],
+    /** Édition seulement : date et heure de pose à l'heure de Paris (`2026-11-27T18:30`). */
+    datePose: [''],
   });
 
   /** Vrai dès que Tony a tapé ou choisi une mise : elle ne suit plus la catégorie (dernière mise utilisée). */
@@ -47,5 +49,23 @@ export class EtatMise {
     if (produit !== null && !this.coteManuelle()) {
       this.form.controls.coteFinale.setValue(versSaisie(produit));
     }
+  }
+
+  /** Édition : la saisie reprend le ticket ; cote et mise sont « saisies » (ne suivent plus sélections ni catégorie). */
+  preremplir(ticket: Ticket): void {
+    this.form.setValue({
+      coteFinale: versSaisie(ticket.coteFinale),
+      mise: versSaisie(ticket.mise),
+      categorieId: ticket.categorie.id,
+      freebet: ticket.freebet,
+      boost: ticket.boost,
+      ressenti: ticket.ressenti,
+      note: ticket.note ?? '',
+      depassementAccepte: false,
+      motifDepassement: '',
+      datePose: instantVersSaisieParis(ticket.datePose),
+    });
+    this.coteManuelle.set(true);
+    this.miseManuelle.set(true);
   }
 }

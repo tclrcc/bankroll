@@ -1,0 +1,58 @@
+<header class="entete">
+  <a routerLink="/historique" class="retour" aria-label="Retour à l'historique">←</a>
+  <h1>{{ titre() }}</h1>
+</header>
+
+<main class="contenu">
+  @if (chargement()) {
+    <p>Chargement…</p>
+  } @else if (erreur(); as message) {
+    <p class="bandeau danger" role="alert">{{ message }}</p>
+  }
+
+  @if (ticket(); as t) {
+    <section class="carte resume">
+      <div class="ligne">
+        <span>{{ t.categorie.libelle }}</span>
+        <strong>{{ t.mise | euros }}@if (t.freebet) { <span class="badge">freebet</span> }@if (t.boost) { <span class="badge">boost</span> }</strong>
+      </div>
+      <div class="ligne">
+        <small>{{ dateHeure(t.datePose) }} · journée du {{ jour(t.journeeJeu) }}</small>
+        <span class="cote">@ {{ t.coteFinale | cote }}</span>
+      </div>
+      <p class="infos">
+        Origine : {{ origine() }}@if (ressenti(); as r) { · {{ r }} }
+      </p>
+      @if (t.note) {
+        <p class="note">{{ t.note }}</p>
+      }
+      @if (t.depassementLimite) {
+        <p class="bandeau avertissement">Limite dépassée volontairement@if (t.motifDepassement) { : {{ t.motifDepassement }} }</p>
+      }
+    </section>
+
+    <section class="carte ticket">
+      <app-reglement-ticket [ticket]="t" [detail]="true" (ticketChange)="ticket.set($event)" />
+    </section>
+
+    @if (confirmation()) {
+      <section class="bandeau danger confirmation" role="alertdialog" aria-label="Confirmer la suppression">
+        <p>Supprimer ce ticket ? Il sort de la bankroll et des stats. Cette action est définitive.</p>
+        @if (erreurSuppression(); as message) {
+          <p class="erreur" role="alert">{{ message }}</p>
+        }
+        <div class="actions">
+          <button type="button" class="bouton bouton-secondaire" [disabled]="suppressionEnCours()" (click)="confirmation.set(false)">Annuler</button>
+          <button type="button" class="bouton bouton-danger" [disabled]="suppressionEnCours()" (click)="supprimer()">
+            {{ suppressionEnCours() ? 'Suppression…' : 'Oui, supprimer' }}
+          </button>
+        </div>
+      </section>
+    } @else {
+      <div class="actions">
+        <a class="bouton" [routerLink]="['/historique', t.id, 'modifier']">Modifier</a>
+        <button type="button" class="bouton bouton-secondaire bouton-danger-contour" (click)="confirmation.set(true)">Supprimer</button>
+      </div>
+    }
+  }
+</main>

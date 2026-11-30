@@ -46,6 +46,14 @@ export class NouveauTicket {
     const r = this.resume.hasValue() ? this.resume.value() : null;
     return r?.configure ? r.uniteDuMois : 0;
   });
+  protected readonly resteSoiree = computed(() => {
+    const r = this.resume.hasValue() ? this.resume.value() : null;
+    return r?.configure ? (r.resteSoiree ?? null) : null;
+  });
+  protected readonly alertes = computed(() => {
+    const r = this.resume.hasValue() ? this.resume.value() : null;
+    return r?.configure ? r.alertes : [];
+  });
   protected readonly categoriesActives = computed(() => (this.categories.hasValue() ? this.categories.value() : []));
   protected readonly chargement = computed(
     // Chargement initial seulement : un rechargement (synchro) ne doit pas détruire l'étape affichée.

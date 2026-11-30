@@ -1,5 +1,5 @@
 import { norm } from '../testing/fixtures';
-import { classeGain, formatCote, formatDateHeure, formatEuros, formatJour, lireDecimal, lireMontantSigne, versSaisie } from './format';
+import { classeGain, formatCote, formatDateHeure, formatEuros, formatJour, formatPourcent, lireDecimal, lireMontantSigne, versSaisie } from './format';
 
 describe('format français', () => {
   it('formate les montants à la française', () => {
@@ -57,5 +57,15 @@ describe('format français', () => {
     expect(lireMontantSigne('-')).toBeNull();
     expect(lireMontantSigne('abc')).toBeNull();
     expect(lireMontantSigne('--5')).toBeNull();
+  });
+
+  it('formate un ratio en pourcentage à une décimale, avec signe pour le ROI, « — » sans valeur', () => {
+    expect(norm(formatPourcent(0.1234))).toBe('12,3 %');
+    expect(norm(formatPourcent(0.5))).toBe('50,0 %');
+    expect(norm(formatPourcent(0.1234, true))).toBe('+12,3 %');
+    expect(norm(formatPourcent(-0.056, true))).toMatch(/^[-−]5,6 %$/);
+    expect(norm(formatPourcent(0, true))).toBe('0,0 %');
+    expect(formatPourcent(null)).toBe('—');
+    expect(formatPourcent(undefined, true)).toBe('—');
   });
 });

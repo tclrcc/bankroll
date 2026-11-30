@@ -1,9 +1,12 @@
 import {
   CreationTicketRequete,
+  ModificationTicketRequete,
   PropositionsParMatch,
   RapportImport,
   Ressenti,
+  SelectionModifieeRequete,
   SelectionRequete,
+  SelectionTicket,
 } from '../core/api';
 import { coteCombinee } from '../core/cote';
 
@@ -20,6 +23,29 @@ export interface SelectionChoisie {
   cote: number;
   statutProposition: string | null;
   niveauPari: string | null;
+  /** Id de la sélection existante (édition d'un ticket) ; absent pour une sélection ajoutée dans le brouillon. */
+  id?: number | null;
+}
+
+/** Clé locale d'une sélection existante : sa proposition si elle est liée (même case cochée qu'à la création). */
+export function cleSelectionExistante(s: Pick<SelectionTicket, 'id' | 'propositionId'>): string {
+  return s.propositionId !== null ? cleProposition(s.propositionId) : `s-${s.id}`;
+}
+
+export function depuisSelectionTicket(s: SelectionTicket): SelectionChoisie {
+  return {
+    cle: cleSelectionExistante(s),
+    id: s.id,
+    propositionId: s.propositionId,
+    sport: s.sport,
+    competition: s.competition,
+    match: s.match,
+    marche: s.marche,
+    choix: s.choix,
+    cote: s.cote,
+    statutProposition: s.statutProposition,
+    niveauPari: s.niveauPari,
+  };
 }
 
 export function cleProposition(id: number): string {
@@ -167,6 +193,41 @@ export function construireCreation(
       s.propositionId !== null
         ? { propositionId: s.propositionId }
         : { sport: s.sport, competition: s.competition, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote },
+    ),
+  };
+}
+
+export interface ValeursModification extends ValeursTicket {
+  /** Instant ISO de la pose (déjà converti depuis la saisie à l'heure de Paris). */
+  datePose: string;
+}
+
+/**
+ * Corps de {@code PUT /api/tickets/{id}} : liste complète des sélections dans l'ordre. Une sélection existante est
+ * envoyée avec son id et ses champs corrigeables (le lien à la proposition ne se change pas) ; une nouvelle
+ * proposition par son id seul ; une nouvelle sélection perso avec ses champs complets.
+ */
+export function construireModification(
+  valeurs: ValeursModification,
+  selections: readonly SelectionChoisie[],
+): ModificationTicketRequete {
+  return {
+    datePose: valeurs.datePose,
+    categorieId: valeurs.categorieId,
+    mise: valeurs.mise,
+    freebet: valeurs.freebet,
+    coteFinale: valeurs.coteFinale,
+    boost: valeurs.boost,
+    ressenti: valeurs.ressenti,
+    note: valeurs.note.trim() || null,
+    depassementAccepte: valeurs.depassementAccepte,
+    motifDepassement: valeurs.depassementAccepte ? valeurs.motifDepassement.trim() || null : null,
+    selections: selections.map<SelectionModifieeRequete>((s) =>
+      s.id != null
+        ? { id: s.id, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote }
+        : s.propositionId !== null
+          ? { propositionId: s.propositionId }
+          : { sport: s.sport, competition: s.competition, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote },
     ),
   };
 }

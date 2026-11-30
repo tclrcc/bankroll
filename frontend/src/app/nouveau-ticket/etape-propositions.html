@@ -68,6 +68,22 @@
   </section>
 }
 
+@if (liesHorsListe().length > 0) {
+  <section class="carte match">
+    <h2 class="match-nom">Autres sélections du ticket</h2>
+    @for (s of liesHorsListe(); track s.cle) {
+      <label class="prop cochee">
+        <input type="checkbox" checked (change)="brouillon.retirer(s.cle)" />
+        <span class="prop-corps">
+          <span class="prop-choix">{{ s.choix }}</span>
+          <span class="prop-marche">{{ s.match }} · {{ s.marche }}</span>
+        </span>
+        <span class="prop-cote">{{ s.cote | cote }}</span>
+      </label>
+    }
+  </section>
+}
+
 @if (persoOuvert()) {
   <form class="carte perso" [formGroup]="formPerso" (ngSubmit)="ajouterPerso()" novalidate>
     <h2 class="match-nom">Sélection perso</h2>

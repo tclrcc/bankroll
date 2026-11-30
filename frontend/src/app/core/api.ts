@@ -73,6 +73,8 @@ export interface ResumeConfigure {
   aRegler: number;
   depassementsDuMois: number;
   alertes: Alerte[];
+  /** Plafond soirée − mises non freebet non annulées de la journée courante ; null sans plafond (peut être < 0). */
+  resteSoiree: number | null;
 }
 
 export type Resume = { configure: false } | ResumeConfigure;
@@ -191,6 +193,142 @@ export interface CreationTicketRequete {
   selections: SelectionRequete[];
 }
 
+/** Modification d'un ticket (PUT /api/tickets/{id}) : `selections` absent = inchangées, présent = liste complète. */
+export interface SelectionModifieeRequete {
+  /** Id d'une sélection existante du ticket ; absent = nouvelle sélection (mêmes règles qu'à la création). */
+  id?: number;
+  propositionId?: number;
+  sport?: string | null;
+  competition?: string | null;
+  match?: string;
+  marche?: string;
+  choix?: string;
+  cote?: number;
+  famille?: string | null;
+  dateMatch?: string | null;
+}
+
+export interface ModificationTicketRequete {
+  datePose: string;
+  categorieId: number;
+  mise: number;
+  freebet: boolean;
+  coteFinale: number;
+  boost: boolean;
+  ressenti: Ressenti | null;
+  note: string | null;
+  depassementAccepte: boolean;
+  motifDepassement: string | null;
+  selections?: SelectionModifieeRequete[];
+}
+
+/** Filtres de l'historique (GET /api/tickets) ; du/au = journées de jeu, bornes incluses. */
+export interface FiltreTickets {
+  du?: string;
+  au?: string;
+  categorieId?: number;
+  statut?: StatutTicket;
+  sport?: string;
+  origine?: 'SKILL' | 'PERSO' | 'MIXTE';
+  /** false = ignorer les tickets freebet (mise par défaut). */
+  freebet?: boolean;
+  page?: number;
+  taille?: number;
+}
+
+/* --- Stats (GET /api/stats?du=&au=, journées de jeu incluses, bornes facultatives) --- */
+
+/**
+ * Ligne de bilan par ticket (tickets réglés non freebet). `roi` et `tauxReussite` sont des ratios (0,1234 = 12,34 %),
+ * null quand le dénominateur est nul. `tauxReussite` = nbGagnes / (nbGagnes + nbPerdus + nbCashOut).
+ * `cle` : libellé (catégorie, « 1 »…« 5+ », « Sans ressenti »…) ou nom d'enum (SKILL, PERSO, MIXTE, SUIVI_ANALYSE,
+ * CONTRE_ANALYSE, SANS_AVIS, AUCUN pour un ressenti non renseigné).
+ */
+export interface LigneStatsTickets {
+  cle: string;
+  nbTickets: number;
+  nbGagnes: number;
+  nbPerdus: number;
+  nbCashOut: number;
+  nbRembourses: number;
+  mises: number;
+  gainNet: number;
+  roi: number | null;
+  tauxReussite: number | null;
+}
+
+/**
+ * Ligne par sélection (famille, sport, version de skill, niveau de pari). `nbGagnees`/`nbPerdues` : sélections des
+ * tickets réglés non freebet ; `tauxReussite` = nbGagnees / (nbGagnees + nbPerdues), les annulées sont exclues.
+ * `simples` : bilan des seuls tickets simples (1 sélection) portant sur cette valeur : un combiné ne se répartit pas
+ * entre ses sélections.
+ */
+export interface LigneStatsSelections {
+  cle: string;
+  nbGagnees: number;
+  nbPerdues: number;
+  nbAnnulees: number;
+  tauxReussite: number | null;
+  simples: LigneStatsTickets;
+}
+
+/** « Sélections fatales seules » : la seule PERDU d'un combiné PERDU. `taux` = nbFatales / nbEnCombine. */
+export interface LigneFatales {
+  cle: string;
+  nbFatales: number;
+  /** Sélections GAGNE ou PERDU de cette valeur dans les combinés réglés (non freebet). */
+  nbEnCombine: number;
+  taux: number | null;
+}
+
+export interface CourbeBankroll {
+  /** Bankroll juste avant la première journée de la période. */
+  depart: number;
+  /** Une valeur par journée ayant un mouvement ou un ticket réglé : bankroll en fin de journée (freebets inclus). */
+  points: { date: string; bankroll: number }[];
+}
+
+/** « Propositions Principal jouées en simple à 1 unité » (unité du mois de la proposition) contre le réel. */
+export interface ComparaisonTheorique {
+  nbPropositions: number;
+  nbGagnees: number;
+  nbPerdues: number;
+  nbRemboursees: number;
+  mises: number;
+  gainTheorique: number;
+  roiTheorique: number | null;
+  /** Gain net des tickets réglés non freebet de la période (= `global.gainNet`). */
+  gainReel: number;
+  roiReel: number | null;
+  /** gainReel − gainTheorique. */
+  ecart: number;
+}
+
+export interface StatsReponse {
+  du: string | null;
+  au: string | null;
+  /** Tous les tickets réglés non freebet de la période (`cle` = « Total »). */
+  global: LigneStatsTickets;
+  /** Tickets freebet réglés, à part (exclus de tout le reste). */
+  freebets: { nbTickets: number; gainNet: number };
+  courbe: CourbeBankroll;
+  parCategorie: LigneStatsTickets[];
+  parNombreSelections: LigneStatsTickets[];
+  parOrigine: LigneStatsTickets[];
+  parRessenti: LigneStatsTickets[];
+  parFamille: LigneStatsSelections[];
+  parSport: LigneStatsSelections[];
+  parVersionSkill: LigneStatsSelections[];
+  parNiveauPari: LigneStatsSelections[];
+  fatales: {
+    nbCombinesPerdus: number;
+    parFamille: LigneFatales[];
+    parMarche: LigneFatales[];
+    parStatutProposition: LigneFatales[];
+  };
+  theorique: ComparaisonTheorique;
+}
+
 /* --- Mouvements --- */
 
 export type TypeMouvement = 'DEPOT' | 'RETRAIT' | 'FREEBET_RECU' | 'AJUSTEMENT';
@@ -230,6 +368,8 @@ export interface RapportImport {
   ignorees: number;
   devenuesAbsentes: number;
   resultatsReportes: number;
+  /** Lignes ignorées regroupées par raison (numéros de ligne du Sheets). */
+  raisons?: { raison: string; nombre: number; lignes: number[] }[];
 }
 
 /** Corps d'erreur ProblemDetail (RFC 9457) de l'API. */
@@ -263,11 +403,68 @@ export class Api {
     return this.http.post<TicketEnregistre>('api/tickets', requete);
   }
 
-  /** Dernier ticket posé dans cette catégorie (liste triée par date de pose décroissante), ou null. */
+  /** Dernier ticket non freebet posé dans cette catégorie (liste triée par date de pose décroissante), ou null. */
   dernierTicketDeCategorie(categorieId: number): Observable<Ticket | null> {
     return this.http
-      .get<Page<Ticket>>('api/tickets', { params: { categorieId, taille: 1 } })
+      .get<Page<Ticket>>('api/tickets', { params: { categorieId, freebet: false, taille: 1 } })
       .pipe(map((page) => page.contenu[0] ?? null));
+  }
+
+  /** Historique (plus récents d'abord). Les filtres absents ne sont pas envoyés. */
+  tickets(filtre: FiltreTickets = {}): Observable<Page<Ticket>> {
+    const params: Record<string, string | number | boolean> = {};
+    for (const [cle, valeur] of Object.entries(filtre)) {
+      if (valeur !== undefined && valeur !== null && valeur !== '') {
+        params[cle] = valeur;
+      }
+    }
+    return this.http.get<Page<Ticket>>('api/tickets', { params });
+  }
+
+  ticket(id: number): Observable<Ticket> {
+    return this.http.get<Ticket>(`api/tickets/${id}`);
+  }
+
+  modifierTicket(id: number, requete: ModificationTicketRequete): Observable<TicketEnregistre> {
+    return this.http.put<TicketEnregistre>(`api/tickets/${id}`, requete);
+  }
+
+  supprimerTicket(id: number): Observable<void> {
+    return this.http.delete<void>(`api/tickets/${id}`);
+  }
+
+  stats(du?: string | null, au?: string | null): Observable<StatsReponse> {
+    const params: Record<string, string> = {};
+    if (du) {
+      params['du'] = du;
+    }
+    if (au) {
+      params['au'] = au;
+    }
+    return this.http.get<StatsReponse>('api/stats', { params });
+  }
+
+  /** Toutes les catégories, désactivées comprises (Paramètres). */
+  categories(): Observable<Categorie[]> {
+    return this.http.get<Categorie[]>('api/categories');
+  }
+
+  creerCategorie(libelle: string): Observable<Categorie> {
+    return this.http.post<Categorie>('api/categories', { libelle });
+  }
+
+  modifierCategorie(id: number, libelle: string, active: boolean): Observable<Categorie> {
+    return this.http.put<Categorie>(`api/categories/${id}`, { libelle, active });
+  }
+
+  /** Tous les identifiants, dans le nouvel ordre. */
+  reordonnerCategories(ids: number[]): Observable<Categorie[]> {
+    return this.http.put<Categorie[]>('api/categories/ordre', { ids });
+  }
+
+  /** Rapport du dernier import (réussi ou en échec) ; null (204) si aucun import n'a encore eu lieu. */
+  dernierImport(): Observable<RapportImport | null> {
+    return this.http.get<RapportImport | null>('api/import/dernier');
   }
 
   ticketsEnCours(): Observable<Page<Ticket>> {

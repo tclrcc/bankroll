@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { ResumeConfigure } from '../core/api';
 import { Toast } from '../core/toast';
 import { CATEGORIES, norm, propositionsDuJour, rapportImport, resume, selectionTicket, ticket } from '../testing/fixtures';
 import { NouveauTicket } from './nouveau-ticket';
@@ -44,11 +45,13 @@ describe('Nouveau ticket', () => {
   const q = <T extends HTMLElement>(sel: string) => racine().querySelector<T>(sel);
   const qa = <T extends HTMLElement>(sel: string) => [...racine().querySelectorAll<T>(sel)];
 
-  async function ouvrir(options: { uniteDuMois?: number; dernier?: ReturnType<typeof rapportImport> | null } = {}) {
+  async function ouvrir(
+    options: { uniteDuMois?: number; dernier?: ReturnType<typeof rapportImport> | null; resume?: Partial<ResumeConfigure> } = {},
+  ) {
     await harness.navigateByUrl('/nouveau-ticket', NouveauTicket);
     TestBed.tick();
     http.expectOne('api/propositions').flush(propositionsDuJour());
-    http.expectOne('api/bankroll/resume').flush(resume({ uniteDuMois: options.uniteDuMois ?? 5 }));
+    http.expectOne('api/bankroll/resume').flush(resume({ uniteDuMois: options.uniteDuMois ?? 5, ...options.resume }));
     http.expectOne('api/categories?actives=true').flush(CATEGORIES);
     http.expectOne('api/import/dernier').flush(options.dernier === undefined ? rapportImport() : options.dernier);
     await harness.fixture.whenStable();
@@ -77,6 +80,7 @@ describe('Nouveau ticket', () => {
       (r) => r.method === 'GET' && r.url === 'api/tickets' && r.params.get('categorieId') === String(categorieId),
     );
     expect(requete.request.params.get('taille')).toBe('1');
+    expect(requete.request.params.get('freebet')).toBe('false'); // les tickets freebet n'orientent pas la mise par défaut
     requete.flush({
       contenu: mise === null ? [] : [ticket(7, [selectionTicket(1)], { mise })],
       page: 0,
@@ -667,6 +671,84 @@ describe('Nouveau ticket', () => {
 
       expect(norm(q('.bandeau.danger')?.textContent)).toBe('Enregistrement impossible. Réessayez.');
       expect(q('.bloc-depassement')).toBeNull();
+    });
+  });
+
+  describe('étape 2 : reste ce soir et stop-loss déjà atteints', () => {
+    const texte = () => norm(q('.reste')?.textContent);
+
+    async function ouvrirEtape2(surcharge: Partial<ResumeConfigure>) {
+      await ouvrir({ resume: surcharge });
+      await taper(case$('PSG'));
+      await continuer(1, 5);
+    }
+
+    it('affiche « Reste ce soir » sous la mise, sans rouge tant que la mise tient dedans', async () => {
+      await ouvrirEtape2({ resteSoiree: 12 });
+      expect(texte()).toBe('Reste ce soir : 12,00 €');
+      expect(q('.reste')!.classList).not.toContain('depasse');
+
+      saisir(champMise(), '12');
+      expect(q('.reste')!.classList).not.toContain('depasse'); // mise = reste : pas un dépassement
+    });
+
+    it('passe en rouge quand la mise dépasse le reste, et revient à la normale en la baissant', async () => {
+      await ouvrirEtape2({ resteSoiree: 12 });
+      saisir(champMise(), '12,50');
+      expect(q('.reste')!.classList).toContain('depasse');
+      expect(q('.reste')!.classList).toContain('negatif');
+
+      saisir(champMise(), '10');
+      expect(q('.reste')!.classList).not.toContain('depasse');
+    });
+
+    it('ne met pas en rouge un ticket freebet (hors plafond), même au-delà du reste', async () => {
+      await ouvrirEtape2({ resteSoiree: 2 });
+      saisir(champMise(), '10');
+      expect(q('.reste')!.classList).toContain('depasse');
+
+      await taper(q<HTMLInputElement>('input[formcontrolname=freebet]'));
+      expect(q('.reste')!.classList).not.toContain('depasse');
+    });
+
+    it('affiche un reste négatif tel quel (plafond déjà dépassé) et rien sans plafond', async () => {
+      await ouvrirEtape2({ resteSoiree: -5 });
+      expect(texte()).toMatch(/^Reste ce soir : [-−]5,00 €$/);
+      expect(q('.reste')!.classList).toContain('depasse');
+    });
+
+    it('n’affiche rien quand il n’y a pas de plafond (resteSoiree null)', async () => {
+      await ouvrirEtape2({ resteSoiree: null });
+      expect(q('.reste')).toBeNull();
+    });
+
+    it('affiche les stop-loss atteints dès l’ouverture de l’étape 2', async () => {
+      await ouvrirEtape2({
+        alertes: [{ depassement: { type: 'STOP_LOSS_HEBDO', bloquant: true, seuil: 40, valeur: 45 }, jusquau: '2026-11-29' }],
+      });
+      const bandeau = qa('.bandeau.danger');
+      expect(bandeau).toHaveLength(1);
+      expect(norm(bandeau[0].textContent)).toBe('Stop-loss hebdomadaire atteint : perte nette de 45,00 € (seuil 40,00 €).');
+      expect(bouton('Enregistrer')!.disabled).toBe(false); // le 409 reste le contrôle final
+    });
+
+    it('ne répète pas un stop-loss déjà détaillé par le 409, et n’en affiche pas pour un freebet', async () => {
+      await ouvrirEtape2({
+        alertes: [{ depassement: { type: 'STOP_LOSS_MENSUEL', bloquant: true, seuil: 80, valeur: 85 }, jusquau: '2026-11-30' }],
+      });
+      await taper(q<HTMLInputElement>('input[formcontrolname=freebet]'));
+      expect(qa('.bandeau.danger')).toHaveLength(0);
+      await taper(q<HTMLInputElement>('input[formcontrolname=freebet]'));
+      expect(qa('.bandeau.danger')).toHaveLength(1);
+
+      await taper(bouton('Enregistrer'));
+      http.expectOne('api/tickets').flush(
+        { type: 'depassement-limite', depassements: [{ type: 'STOP_LOSS_MENSUEL', bloquant: true, seuil: 80, valeur: 85 }] },
+        { status: 409, statusText: 'Conflict' },
+      );
+      harness.detectChanges();
+      expect(qa('.bandeau.danger')).toHaveLength(1);
+      expect(q('.bloc-depassement')).toBeTruthy();
     });
   });
 });

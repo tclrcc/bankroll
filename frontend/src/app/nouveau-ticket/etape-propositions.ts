@@ -65,6 +65,11 @@ export class EtapePropositions {
     }),
   );
   protected readonly selectionsPerso = computed(() => this.brouillon.selections().filter((s) => s.propositionId === null));
+  /** Sélections liées d'un ticket en édition dont la proposition n'est pas dans la liste affichée (autre journée). */
+  protected readonly liesHorsListe = computed(() => {
+    const ids = new Set(this.groupes().flatMap((g) => g.propositions.map((p) => p.id)));
+    return this.brouillon.selections().filter((s) => s.propositionId !== null && !ids.has(s.propositionId));
+  });
   protected readonly libelleSynchro = computed(() => libelleSynchro(this.dernierImport(), this.maintenant()));
   protected readonly synchroEchec = computed(() => this.dernierImport()?.succes === false);
 

@@ -1,0 +1,33 @@
+<header class="entete">
+  @if (etape() === 1) {
+    <button type="button" class="retour" aria-label="Retour à la saisie" (click)="versSaisie()">←</button>
+  } @else {
+    <a [routerLink]="['/historique', id]" class="retour" aria-label="Retour au ticket">←</a>
+  }
+  <h1>Modifier le ticket <small class="etape">{{ etape() === 1 ? 'sélections' : 'saisie' }}</small></h1>
+</header>
+
+<main class="contenu avec-barre">
+  @if (erreurChargement()) {
+    <p class="bandeau danger" role="alert">Impossible de charger le ticket. Vérifiez la connexion puis rouvrez l'écran.</p>
+  } @else if (chargement() || !pret()) {
+    <p>Chargement…</p>
+  } @else if (etape() === 1) {
+    <app-etape-propositions
+      [groupes]="groupes()"
+      [journeeCourante]="journeeCourante()"
+      [dernierImport]="dernier()"
+      (synchronise)="apresSynchro()"
+      (continuer)="versSaisie()"
+    />
+  } @else {
+    <app-etape-mise
+      [unite]="unite()"
+      [categories]="categoriesProposees()"
+      [resteSoiree]="resteSoiree()"
+      [alertes]="alertes()"
+      [ticketEdite]="ticket()"
+      (modifier)="versSelections()"
+    />
+  }
+</main>

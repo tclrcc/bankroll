@@ -72,6 +72,7 @@ export function resume(surcharge: Partial<ResumeConfigure> = {}): ResumeConfigur
     aRegler: 2,
     depassementsDuMois: 0,
     alertes: [],
+    resteSoiree: null,
     ...surcharge,
   };
 }
