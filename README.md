@@ -88,7 +88,7 @@ Lecture seule de `Journal!A2:AE` avec un compte de service. Prérequis : `secret
 export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
 ```
 
-Backend (tests unitaires + intégration Testcontainers ; Docker doit tourner) :
+Backend (tests unitaires + intégration Testcontainers ; Docker doit tourner). Les tests de lecture de capture utilisent le vrai Tesseract, avec `choom` (paquet `util-linux`, présent d'office sur Ubuntu) ; s'il manque, ils échouent. Pour l'installer : `sudo apt install tesseract-ocr tesseract-ocr-fra`.
 ```bash
 cd backend && ./mvnw verify
 ```
@@ -112,6 +112,7 @@ Accueil (`/`), Nouveau ticket (`/nouveau-ticket`, étape 2 via `?etape=2`), À r
 - **Paramètres** : capital initial, date de début, mode et valeur de l'unité, puis le cadre de mise (SPEC §6) : budget dépôts mensuel, plafond par soirée, stop-loss hebdomadaire et mensuel. Une limite vide n'est pas appliquée ; les freebets ne comptent ni dans le plafond ni dans les stop-loss. Dessous : gestion des catégories (renommer, réordonner, désactiver, ajouter) et état du dernier import (date, compteurs, lignes ignorées par raison) avec le bouton « Synchroniser ».
 - **Accueil** : un bandeau rouge par stop-loss atteint, tant que la période (semaine lundi → dimanche, ou mois civil) n'est pas finie ; compteur « n dépassements de limite ce mois-ci » (tickets et dépôts acceptés au-delà d'une limite).
 - **Nouveau ticket, étape 2** : la mise par défaut est la dernière mise de la catégorie choisie (sinon 1 u) et suit la catégorie tant qu'elle n'a pas été modifiée à la main. Revenir à l'étape 1 conserve la saisie ; seule la cote pré-remplie est recalculée si les sélections ont changé et qu'elle n'a pas été saisie à la main. Chaque sélection a sa propre cote (cote réellement prise, pré-remplie avec celle du journal) et, pour Buteur / Décisif, une bascule « + remplaçant ».
+- **Nouveau ticket depuis une capture** (lot 11, SPEC §13) : à l'étape 1, Ctrl+V, « Coller une capture » ou « Choisir une image » (PNG ou JPEG, 5 Mo maximum), puis écran de vérification (`?etape=verification`) avant l'étape 2. La lecture est locale (Tesseract), prend 0,5 s (simple) à 2 s (combiné de 4) et ne garde rien : réglages sous `app.capture` dans `application.yml`.
 - **Nouveau ticket, étape 1** (lot 10) : matchs pliés par défaut (« Tout déplier / Tout replier »), matchs terminés rangés en bas, badge « Jouée ×n » sur les propositions déjà dans un ticket.
 - **Historique** (lot 10) : titres lisibles et réglage rapide G / P / A depuis la ligne (simple) ou en dépliant la ligne (combiné).
 - **Nouveau ticket, alerte préventive** : `GET /api/bankroll/resume` renvoie `resteSoiree` (plafond − mises non freebet non annulées de la journée de jeu courante, `null` sans plafond). L'étape 2 affiche « Reste ce soir : X € » (en rouge si la mise le dépasse) et les stop-loss déjà atteints ; le 409 du serveur reste le contrôle final. La mise par défaut ignore les tickets freebet (`GET /api/tickets?freebet=false`).
@@ -134,11 +135,13 @@ L'appli n'écoute que sur `127.0.0.1:8095` du VPS. Tunnel (MobaXterm : *Tunnelin
 
 ## nginx (hôte)
 
-`infra/nginx/bankroll.conf` est un bloc `location` à **inclure** dans le `server { }` HTTPS existant ; aucune conf existante n'est modifiée. Sur ce VPS, ce `server { listen 443 ssl; }` est dans `/etc/nginx/sites-available/myassistantbet.conf` (il sert aussi FreshRSS). Ajouter la ligne `include` juste après `include snippets/freshrss-location.conf;` :
-```nginx
-include /home/ubuntu/dev/bankroll/infra/nginx/bankroll.conf;
+`infra/nginx/bankroll.conf` est un bloc `location` inclus dans le `server { }` HTTPS existant. nginx ne lit pas le dépôt : le fichier est **copié** dans `/etc/nginx/snippets/bankroll-location.conf`. À refaire après chaque modification :
+```bash
+sudo cp /home/ubuntu/dev/bankroll/infra/nginx/bankroll.conf /etc/nginx/snippets/bankroll-location.conf && sudo nginx -t && sudo systemctl reload nginx
 ```
-puis `sudo nginx -t && sudo systemctl reload nginx`.
+Première installation seulement : dans `/etc/nginx/sites-available/myassistantbet.conf` (`server { listen 443 ssl; }`, qui sert aussi FreshRSS), ajouter `include snippets/bankroll-location.conf;` juste après `include snippets/freshrss-location.conf;`.
+
+Pour les captures (SPEC §13), le bloc accepte 6 Mo (l'appli limite à 5 Mo, avec un message clair) et transmet l'image sans l'écrire sur disque (`proxy_request_buffering off`).
 
 Ce `server { }` impose `auth_basic` à tout : le bloc Bankroll le désactive (`auth_basic off;`), l'appli ayant sa propre connexion. Sans cela, double mot de passe et PWA non installable (manifest et service worker en 401).
 
@@ -163,7 +166,7 @@ Ce `server { }` impose `auth_basic` à tout : le bloc Bankroll le désactive (`a
    docker ps --filter name=bankroll --format '{{.Names}} {{.Status}} {{.Ports}}'
    ```
    `bankroll-app` et `bankroll-db` doivent être `healthy` ; seul port publié : `127.0.0.1:8095->8080`.
-4. **nginx** : ajouter la ligne `include` (section précédente), puis `sudo nginx -t && sudo systemctl reload nginx`.
+4. **nginx** : copier le bloc et ajouter la ligne `include` (section précédente), puis `sudo nginx -t && sudo systemctl reload nginx`.
 5. **Vérification HTTPS** (remplacer `<hote>` par le nom d'hôte du VPS) :
    ```bash
    curl -sI https://<hote>/bankroll/ | head -3
