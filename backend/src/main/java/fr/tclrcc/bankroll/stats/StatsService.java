@@ -58,7 +58,7 @@ class StatsService {
                 .findByDateBetweenAndVueAuDernierImportTrueOrderByDateAscLigneSourceAscIdAsc(
                         du != null ? du : DEBUT_DES_TEMPS, au != null ? au : FIN_DES_TEMPS)
                 .stream().map(StatsService::versStat).toList();
-        return CalculStats.calculer(new DonneesStats(p.getCapitalInitial(), mouvements, ticketsBankroll,
+        return CalculStats.calculer(new DonneesStats(p.getCapitalInitial(), p.getDateDebut(), mouvements, ticketsBankroll,
                 entites.stream().map(StatsService::versStat).toList(), principales,
                 bankroll.uniteParJournee(p, mouvements, ticketsBankroll)), du, au);
     }

@@ -20,16 +20,25 @@ public record CourbeBankroll(BigDecimal depart, List<Point> points) {
     public record Point(LocalDate date, BigDecimal bankroll) {
     }
 
-    /**
-     * @param du début de la période (journée de jeu) ; null : la première journée ayant un événement
-     * @param au fin de la période ; null : sans borne
-     */
+    /** Sans date de début de suivi : sans période, la courbe part du premier événement. */
     public static CourbeBankroll calculer(BigDecimal capitalInitial, List<MouvementBankroll> mouvements,
             List<TicketBankroll> tickets, LocalDate du, LocalDate au) {
+        return calculer(capitalInitial, mouvements, tickets, null, du, au);
+    }
+
+    /**
+     * @param dateDebut début du suivi (parametres.dateDebut) ; sans période, la courbe part de là avec le capital
+     *                  initial ; null : elle part du premier événement
+     * @param du        début de la période (journée de jeu) ; null : {@code dateDebut}, à défaut la première journée
+     *                  ayant un événement
+     * @param au        fin de la période ; null : sans borne
+     */
+    public static CourbeBankroll calculer(BigDecimal capitalInitial, List<MouvementBankroll> mouvements,
+            List<TicketBankroll> tickets, LocalDate dateDebut, LocalDate du, LocalDate au) {
         TreeSet<LocalDate> jours = new TreeSet<>();
         mouvements.forEach(m -> jours.add(m.date()));
         tickets.stream().filter(TicketBankroll::estRegle).forEach(t -> jours.add(t.journeeJeu()));
-        LocalDate debut = du != null ? du : jours.isEmpty() ? null : jours.first();
+        LocalDate debut = du != null ? du : dateDebut != null ? dateDebut : jours.isEmpty() ? null : jours.first();
         BigDecimal depart = debut == null ? CalculBankroll.bankrollCourante(capitalInitial, List.of(), List.of())
                 : CalculBankroll.bankrollAvant(debut, capitalInitial, mouvements, tickets);
         List<Point> points = jours.stream()

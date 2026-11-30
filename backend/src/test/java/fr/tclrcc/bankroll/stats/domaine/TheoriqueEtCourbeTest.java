@@ -157,4 +157,47 @@ class TheoriqueEtCourbeTest {
         assertThat(c.depart()).isEqualByComparingTo("200.00");
         assertThat(c.points()).isEmpty();
     }
+
+    @Test
+    void courbeSansPeriodePartDeLaDateDebutAvecLeCapitalInitial() {
+        CourbeBankroll c = CourbeBankroll.calculer(eur("200"), List.of(),
+                List.of(regle("2026-11-10", StatutTicket.PERDU, "10", "-10", false)),
+                LocalDate.parse("2026-11-01"), null, null);
+
+        // Départ = capital initial à la date de début, même si le premier événement est dix jours plus tard.
+        assertThat(c.depart()).isEqualByComparingTo("200.00");
+        assertThat(c.points()).hasSize(1);
+        assertThat(c.points().getFirst().bankroll()).isEqualByComparingTo("190.00");
+    }
+
+    @Test
+    void courbeSansPeriodeIgnoreLesPointsAvantLaDateDebut() {
+        CourbeBankroll c = CourbeBankroll.calculer(eur("200"), List.of(depot("2026-10-20", "100")),
+                List.of(regle("2026-10-25", StatutTicket.PERDU, "10", "-10", false),
+                        regle("2026-11-03", StatutTicket.GAGNE, "10", "10", false)),
+                LocalDate.parse("2026-11-01"), null, null);
+
+        assertThat(c.depart()).isEqualByComparingTo("290.00");
+        assertThat(c.points()).extracting(CourbeBankroll.Point::date).containsExactly(LocalDate.parse("2026-11-03"));
+        assertThat(c.points().getFirst().bankroll()).isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    void courbeAvecPeriodePrimeSurLaDateDebut() {
+        CourbeBankroll c = CourbeBankroll.calculer(eur("200"), List.of(),
+                List.of(regle("2026-11-03", StatutTicket.PERDU, "10", "-10", false)),
+                LocalDate.parse("2026-01-01"), LocalDate.parse("2026-11-02"), null);
+
+        assertThat(c.depart()).isEqualByComparingTo("200.00");
+        assertThat(c.points()).hasSize(1);
+    }
+
+    @Test
+    void courbeSansDateDebutNiPeriodePartDuPremierEvenement() {
+        CourbeBankroll c = CourbeBankroll.calculer(eur("200"), List.of(depot("2026-11-02", "50")), List.of(),
+                null, null, null);
+
+        assertThat(c.depart()).isEqualByComparingTo("200.00");
+        assertThat(c.points().getFirst().date()).isEqualTo(LocalDate.parse("2026-11-02"));
+    }
 }

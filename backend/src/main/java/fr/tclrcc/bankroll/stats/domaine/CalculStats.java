@@ -17,7 +17,7 @@ public final class CalculStats {
         LigneTickets global = LigneTickets.de(CLE_TOTAL, perimetre);
         return new Statistiques(du, au, global,
                 BilanFreebets.de(PerimetreStats.freebetsRegles(donnees.tickets(), du, au)),
-                CourbeBankroll.calculer(donnees.capitalInitial(), donnees.mouvements(), donnees.ticketsBankroll(), du, au),
+                CourbeBankroll.calculer(donnees.capitalInitial(), donnees.mouvements(), donnees.ticketsBankroll(), donnees.dateDebut(), du, au),
                 RegroupementTickets.parCategorie(perimetre),
                 RegroupementTickets.parNombreSelections(perimetre),
                 RegroupementTickets.parOrigine(perimetre),
