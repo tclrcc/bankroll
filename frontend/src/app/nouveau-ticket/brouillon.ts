@@ -6,6 +6,7 @@ import {
   avecRemplacant,
   cleProposition,
   coteProduit,
+  depuisProposition,
   depuisSelectionTicket,
   sansRemplacant,
 } from './calculs-ticket';
@@ -36,33 +37,19 @@ export class Brouillon {
     }
     this.selections.update((liste) => [
       ...liste,
-      {
-        cle,
-        propositionId: p.id,
-        sport: groupe.sport,
-        competition: groupe.competition,
-        match: groupe.match,
-        marche: p.marche,
-        choix: p.choix,
-        cote: p.cote,
-        coteProposee: p.cote,
-        famille: p.famille,
-        remplacant: false,
-        statutProposition: p.statutProposition,
-        niveauPari: p.niveauPari,
-      },
+      depuisProposition(groupe, p),
     ]);
   }
 
   ajouterPerso(
     s: Omit<SelectionChoisie, 'cle' | 'propositionId' | 'statutProposition' | 'niveauPari' | 'coteProposee' | 'famille' | 'remplacant'>,
   ): void {
-    this.compteurPerso += 1;
+    const cle = this.nouvelleClePerso();
     this.selections.update((liste) => [
       ...liste,
       {
         ...s,
-        cle: `perso-${this.compteurPerso}`,
+        cle,
         propositionId: null,
         coteProposee: null,
         famille: null,
@@ -94,8 +81,21 @@ export class Brouillon {
     this.selections.set(existantes.map(depuisSelectionTicket));
   }
 
-  /** Correction d'une sélection du brouillon (édition) : match, marché, choix. */
-  corriger(cle: string, champs: Pick<SelectionChoisie, 'match' | 'marche' | 'choix'>): void {
+  nouvelleClePerso(): string {
+    this.compteurPerso += 1;
+    return `perso-${this.compteurPerso}`;
+  }
+
+  /** Remplace une sélection à sa place (lien au journal changé : la clé change aussi). */
+  remplacer(cle: string, nouvelle: SelectionChoisie): void {
+    this.selections.update((liste) => liste.map((s) => (s.cle === cle ? nouvelle : s)));
+  }
+
+  /** Correction d'une sélection du brouillon (édition d'un ticket, vérification d'une capture). */
+  corriger(
+    cle: string,
+    champs: Partial<Pick<SelectionChoisie, 'match' | 'marche' | 'choix' | 'sport' | 'competition'>>,
+  ): void {
     this.selections.update((liste) => liste.map((s) => (s.cle === cle ? { ...s, ...champs } : s)));
   }
 

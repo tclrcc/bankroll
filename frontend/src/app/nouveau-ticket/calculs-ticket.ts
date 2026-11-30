@@ -58,6 +58,25 @@ export function depuisSelectionTicket(s: SelectionTicket): SelectionChoisie {
   };
 }
 
+/** Sélection liée à une proposition du journal, à sa cote (point de départ de la cote prise). */
+export function depuisProposition(groupe: PropositionsParMatch, p: Proposition): SelectionChoisie {
+  return {
+    cle: cleProposition(p.id),
+    propositionId: p.id,
+    sport: groupe.sport,
+    competition: groupe.competition,
+    match: groupe.match,
+    marche: p.marche,
+    choix: p.choix,
+    cote: p.cote,
+    coteProposee: p.cote,
+    famille: p.famille,
+    remplacant: false,
+    statutProposition: p.statutProposition,
+    niveauPari: p.niveauPari,
+  };
+}
+
 export const SUFFIXE_REMPLACANT = ' (ou son remplaçant)';
 
 /** « Krstovic » → « Krstovic (ou son remplaçant) » (une seule fois). Même règle que `Remplacant` côté serveur. */
@@ -248,6 +267,19 @@ export interface ValeursTicket {
   motifDepassement: string;
 }
 
+function persoVersRequete(s: SelectionChoisie): SelectionRequete {
+  return {
+    sport: s.sport,
+    competition: s.competition,
+    match: s.match,
+    marche: s.marche,
+    choix: s.choix,
+    cote: s.cote,
+    famille: s.famille,
+    remplacant: s.remplacant,
+  };
+}
+
 /**
  * Corps de {@code POST /api/tickets} : proposition liée = son id (le serveur copie le snapshot) + la cote réellement
  * prise et la variante « remplaçant ».
@@ -269,7 +301,7 @@ export function construireCreation(
     selections: selections.map<SelectionRequete>((s) =>
       s.propositionId !== null
         ? { propositionId: s.propositionId, cote: s.cote, remplacant: s.remplacant }
-        : { sport: s.sport, competition: s.competition, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote },
+        : persoVersRequete(s),
     ),
   };
 }
@@ -304,7 +336,7 @@ export function construireModification(
         ? { id: s.id, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote, remplacant: s.remplacant }
         : s.propositionId !== null
           ? { propositionId: s.propositionId, cote: s.cote, remplacant: s.remplacant }
-          : { sport: s.sport, competition: s.competition, match: s.match, marche: s.marche, choix: s.choix, cote: s.cote },
+          : persoVersRequete(s),
     ),
   };
 }

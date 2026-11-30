@@ -358,6 +358,7 @@ describe('Modification d’un ticket', () => {
 
       // Étape sélections : la proposition 1 du ticket est cochée, la perso apparaît dans « Sélections perso ».
       expect(norm(q('h1')!.textContent)).toContain('sélections');
+      expect(q('app-zone-capture')).toBeNull(); // lecture d'une capture : à la création seulement
       expect(ligne('PSG')!.querySelector<HTMLInputElement>('input')!.checked).toBe(true);
       expect(qa('.match-nom').map((e) => e.textContent)).toContain('Sélections perso');
 
@@ -386,7 +387,7 @@ describe('Modification d’un ticket', () => {
       expect(requete.request.body.selections).toEqual([
         { id: 50, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG', cote: 1.54, remplacant: false },
         { propositionId: 3, cote: 2, remplacant: false },
-        { sport: null, competition: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3 },
+        { sport: null, competition: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3, famille: null, remplacant: false },
       ]);
       requete.flush({ ticket: existant(), avertissements: [] });
       await stabiliser();

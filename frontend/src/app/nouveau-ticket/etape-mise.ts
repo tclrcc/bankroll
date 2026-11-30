@@ -133,7 +133,7 @@ export class EtapeMise {
       // Les entrées sont fournies après la construction : initialisation à leur arrivée (une seule fois).
       const unite = this.unite();
       const categories = this.categories();
-      if (this.form.controls.mise.value === '' && unite > 0) {
+      if (this.form.controls.mise.value === '' && unite > 0 && !this.etat.miseManuelle()) {
         this.form.controls.mise.setValue(versSaisie(miseUneUnite(unite)));
       }
       if (this.form.controls.categorieId.value === 0 && categories.length > 0) {
@@ -215,7 +215,7 @@ export class EtapeMise {
   }
 
   protected remplacable(s: SelectionChoisie): boolean {
-    return s.propositionId !== null && familleAvecRemplacant(s.famille);
+    return familleAvecRemplacant(s.famille);
   }
 
   /** « + remplaçant » : ajoute « (ou son remplaçant) » au choix et met le focus sur la cote (elle change souvent). */

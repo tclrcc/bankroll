@@ -4,7 +4,9 @@
   } @else {
     <button type="button" class="retour" aria-label="Retour à la sélection" (click)="versEtape1()">←</button>
   }
-  <h1>Nouveau ticket <small class="etape">{{ etape() }}/2</small></h1>
+  <h1>
+    Nouveau ticket <small class="etape">{{ etape() === 'verification' ? 'vérification' : etape() + '/2' }}</small>
+  </h1>
 </header>
 
 <main class="contenu avec-barre">
@@ -13,6 +15,7 @@
   } @else if (erreurChargement()) {
     <p class="bandeau danger" role="alert">Impossible de charger les données. Vérifiez la connexion puis rouvrez l'écran.</p>
   } @else if (etape() === 1) {
+    <app-zone-capture (lue)="captureLue($event)" />
     <app-etape-propositions
       [groupes]="groupes()"
       [journeeCourante]="journeeCourante()"
@@ -20,6 +23,8 @@
       (synchronise)="apresSynchro()"
       (continuer)="versEtape2()"
     />
+  } @else if (etape() === 'verification') {
+    <app-verification-capture (continuer)="versEtape2()" (abandonner)="abandonnerCapture()" />
   } @else {
     <app-etape-mise
       [unite]="unite()"

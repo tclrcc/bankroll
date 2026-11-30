@@ -1,0 +1,68 @@
+.selection {
+  margin-bottom: 0.75rem;
+}
+
+.tete {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.retirer {
+  margin-left: auto;
+}
+
+.liee {
+  margin: 0 0 0.5rem;
+
+  small {
+    display: block;
+    color: var(--texte-doux);
+  }
+}
+
+.champ + .champ,
+.erreur + .champ {
+  margin-top: 0.6rem;
+}
+
+.aide {
+  margin: 0.5rem 0;
+  color: var(--texte-doux);
+  font-size: 0.92rem;
+}
+
+.lu.douteux {
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--avertissement);
+  color: var(--avertissement);
+}
+
+.champ.douteux {
+  span {
+    color: var(--avertissement);
+  }
+
+  input {
+    border-color: var(--avertissement);
+    box-shadow: 0 0 0 1px var(--avertissement);
+  }
+}
+
+.abandonner {
+  display: block;
+  min-height: 2.75rem;
+  margin: 0.75rem auto 0;
+}
+
+.barre-resume {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+
+  span {
+    color: var(--texte-doux);
+    font-variant-numeric: tabular-nums;
+  }
+}

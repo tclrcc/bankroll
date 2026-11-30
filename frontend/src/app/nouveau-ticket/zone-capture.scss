@@ -1,0 +1,28 @@
+.zone {
+  border-style: dashed;
+
+  &.occupee {
+    border-color: var(--accent);
+  }
+}
+
+.boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  .bouton {
+    flex: 1 1 9rem;
+  }
+}
+
+.aide {
+  margin: 0.5rem 0 0;
+  color: var(--texte-doux);
+  font-size: 0.92rem;
+}
+
+.astuce {
+  margin: 0.4rem 0 0.75rem;
+  text-align: center;
+}

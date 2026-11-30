@@ -186,6 +186,7 @@ export interface SelectionRequete {
   choix?: string;
   /** Cote réellement prise (pour une liée : prime sur la cote du journal). */
   cote?: number;
+  famille?: string | null;
   remplacant?: boolean;
 }
 
@@ -390,6 +391,42 @@ export interface ProblemDetail {
   depassements?: Depassement[];
 }
 
+/* --- Lecture d'une capture (SPEC §13) --- */
+
+export type ChampLu = 'MATCH' | 'MARCHE' | 'CHOIX' | 'COTE' | 'COTE_TOTALE' | 'MISE' | 'GAINS_POSSIBLES';
+
+export interface AvertissementCapture {
+  type: 'ECART_COTE_TOTALE' | 'ECART_GAINS' | 'NB_SELECTIONS' | 'PLUSIEURS_TICKETS';
+  lu: number | null;
+  calcule: number | null;
+}
+
+/** Sélection telle que lue sur la capture ; un champ illisible vaut null et figure dans `aVerifier`. */
+export interface SelectionLue {
+  match: string | null;
+  marche: string | null;
+  choix: string | null;
+  cote: number | null;
+  remplacant: boolean;
+  famille: string | null;
+  aVerifier: ChampLu[];
+  /** Proposition du journal reconnue ; null : sélection perso. */
+  propositionId: number | null;
+  /** Match reconnu au journal, même sans proposition liée. */
+  matchJournal: Pick<PropositionsParMatch, 'date' | 'sport' | 'competition' | 'match'> | null;
+}
+
+export interface LectureCapture {
+  type: 'SIMPLE' | 'COMBINE';
+  nbAnnonce: number | null;
+  coteTotale: number | null;
+  mise: number | null;
+  gainsPossibles: number | null;
+  aVerifier: ChampLu[];
+  avertissements: AvertissementCapture[];
+  selections: SelectionLue[];
+}
+
 export function problemeDe(error: unknown): ProblemDetail | null {
   if (error instanceof HttpErrorResponse && error.error && typeof error.error === 'object') {
     return error.error as ProblemDetail;
@@ -407,6 +444,11 @@ export class Api {
 
   enregistrerParametres(requete: ParametresRequete): Observable<Parametres> {
     return this.http.put<Parametres>('api/parametres', requete);
+  }
+
+  /** Lit un ticket sur une capture, envoyée en corps brut. Rien n'est enregistré côté serveur. */
+  lireCapture(image: Blob): Observable<LectureCapture> {
+    return this.http.post<LectureCapture>('api/captures/lecture', image, { headers: { 'Content-Type': image.type } });
   }
 
   creerTicket(requete: CreationTicketRequete): Observable<TicketEnregistre> {

@@ -1,0 +1,107 @@
+<p class="bandeau" [class]="nbAVerifier() > 0 ? 'avertissement' : 'succes'" role="status">
+  @if (nbAVerifier() > 0) {
+    {{ nbAVerifier() }} champ{{ nbAVerifier() > 1 ? 's' : '' }} à vérifier, surligné{{ nbAVerifier() > 1 ? 's' : '' }} ci-dessous.
+  } @else {
+    Capture lue. Vérifiez le ticket avant de continuer.
+  }
+</p>
+@if (capture.nbRemplacees(); as n) {
+  <p class="aide">La capture remplace {{ n > 1 ? 'les ' + n + ' sélections déjà choisies' : 'la sélection déjà choisie' }} (« Abandonner » pour revenir en arrière).</p>
+}
+@for (message of avertissements(); track message) {
+  <p class="bandeau avertissement" role="status">{{ message }}</p>
+}
+
+@for (s of brouillon.selections(); track s.cle; let i = $index) {
+  <section class="carte selection">
+    <div class="tete">
+      <span class="badge" [class.badge-principal]="s.propositionId !== null">{{ s.propositionId !== null ? 'Journal' : 'Perso' }}</span>
+      @if (s.remplacant) { <span class="badge">+ remplaçant</span> }
+      @if (brouillon.selections().length > 1) {
+        <button type="button" class="lien retirer" [attr.aria-label]="'Retirer la sélection ' + (i + 1)" (click)="retirer(s)">Retirer</button>
+      }
+    </div>
+
+    @if (s.propositionId !== null) {
+      <p class="liee">
+        <b>{{ s.choix }}</b>
+        <small>{{ s.match }} · {{ s.marche }}</small>
+      </p>
+      <p class="aide lu" [class.douteux]="texteDouteux(s)">Lu sur la capture : {{ texteLu(s) }}</p>
+    } @else {
+      <label class="champ" [class.douteux]="douteux(s, 'MATCH')">
+        <span>Match</span>
+        <input class="saisie-match" [value]="s.match" maxlength="200" autocomplete="off" (input)="corriger(s, 'match', $any($event.target).value)" />
+      </label>
+      <label class="champ" [class.douteux]="douteux(s, 'MARCHE')">
+        <span>Marché</span>
+        <input class="saisie-marche" [value]="s.marche" maxlength="200" autocomplete="off" (input)="corriger(s, 'marche', $any($event.target).value)" />
+      </label>
+      <label class="champ" [class.douteux]="douteux(s, 'CHOIX')">
+        <span>Choix</span>
+        <input class="saisie-choix" [value]="s.choix" maxlength="200" autocomplete="off" (input)="corriger(s, 'choix', $any($event.target).value)" />
+      </label>
+      <label class="champ">
+        <span>Sport <small>(facultatif)</small></span>
+        <select class="saisie-sport" (change)="choisirSport(s, $any($event.target).value)">
+          <option value="" [selected]="s.sport === null">—</option>
+          @for (sport of sports(s); track sport) {
+            <option [value]="sport" [selected]="sport === s.sport">{{ sport }}</option>
+          }
+        </select>
+      </label>
+    }
+
+    <label class="champ" [class.douteux]="douteux(s, 'COTE')">
+      <span>Cote prise @if (s.coteProposee !== null) { <small>(journal : {{ s.coteProposee | cote }})</small> }</span>
+      <input class="saisie-cote" [value]="texteCote(s)" inputmode="decimal" autocomplete="off" (input)="saisirCote(s, $any($event.target).value)" (blur)="finirCote(s)" />
+    </label>
+    @if (s.cote < 1.01) {
+      <small class="erreur">Cote d'au moins 1,01.</small>
+    }
+
+    @if (choixLien(s).length > 0) {
+      <label class="champ">
+        <span>Lien avec le journal</span>
+        <select class="saisie-lien" (change)="relier(s, $any($event.target).value)">
+          <option value="" [selected]="s.propositionId === null">Sélection perso (aucun lien)</option>
+          @for (p of choixLien(s); track p.id) {
+            <option [value]="p.id" [selected]="p.id === s.propositionId">{{ p.choix }} · {{ p.marche }}{{ retiree(p) ? ' (retirée)' : '' }}</option>
+          }
+        </select>
+      </label>
+    }
+  </section>
+}
+
+<section class="carte" [formGroup]="form">
+  @if (capture.lecture()?.type === 'COMBINE' || brouillon.selections().length > 1) {
+    <label class="champ" [class.douteux]="capture.aVerifier().has('COTE_TOTALE')">
+      <span>Cote totale</span>
+      <input formControlName="coteFinale" inputmode="decimal" autocomplete="off" (input)="saisirCoteTotale($any($event.target).value)" />
+    </label>
+    @if (coteTotaleInvalide()) {
+      <small class="erreur">Cote d'au moins 1,01.</small>
+    }
+  }
+  <label class="champ" [class.douteux]="capture.aVerifier().has('MISE')">
+    <span>Mise (€)</span>
+    <input formControlName="mise" inputmode="decimal" autocomplete="off" (input)="capture.ticketVerifie('MISE')" />
+  </label>
+  @if (miseInvalide()) {
+    <small class="erreur">Mise illisible ou invalide : saisissez-la.</small>
+  }
+  @if (capture.lecture()?.gainsPossibles; as gains) {
+    <p class="aide">Gains possibles lus : {{ gains | euros }}</p>
+  }
+</section>
+
+<button type="button" class="lien abandonner" (click)="abandonner.emit()">Abandonner la lecture</button>
+
+<footer class="barre-bas">
+  <div class="barre-resume">
+    <strong>{{ brouillon.selections().length }} sélection{{ brouillon.selections().length > 1 ? 's' : '' }}</strong>
+    <span>Cote {{ coteTotale() | cote }}</span>
+  </div>
+  <button type="button" class="bouton" [disabled]="!peutContinuer()" (click)="continuer.emit()">Continuer</button>
+</footer>

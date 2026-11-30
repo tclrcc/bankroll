@@ -1,0 +1,14 @@
+<section class="carte zone" [class.occupee]="enCours()" [attr.aria-busy]="enCours()">
+  <div class="boutons">
+    <button type="button" class="bouton bouton-secondaire" [disabled]="enCours()" (click)="coller()">Coller une capture</button>
+    <button type="button" class="bouton bouton-secondaire" [disabled]="enCours()" (click)="fichier.click()">Choisir une image</button>
+    <input #fichier type="file" accept="image/png,image/jpeg" hidden (change)="choisir(fichier)" />
+  </div>
+  @if (enCours()) {
+    <p class="aide" role="status">Lecture de la capture…</p>
+  }
+</section>
+<p class="aide astuce">Ctrl+V fonctionne partout sur cette page</p>
+@if (erreur(); as message) {
+  <p class="bandeau danger" role="alert">{{ message }}</p>
+}

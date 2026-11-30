@@ -51,6 +51,40 @@ export class EtatMise {
     }
   }
 
+  /** État complet de la saisie, pour y revenir si la lecture d'une capture est abandonnée. */
+  instantane() {
+    return {
+      valeurs: this.form.getRawValue(),
+      miseManuelle: this.miseManuelle(),
+      coteManuelle: this.coteManuelle(),
+      depassements: this.depassements(),
+    };
+  }
+
+  restaurer(instantane: ReturnType<EtatMise['instantane']>): void {
+    this.form.setValue(instantane.valeurs);
+    this.miseManuelle.set(instantane.miseManuelle);
+    this.coteManuelle.set(instantane.coteManuelle);
+    this.depassements.set(instantane.depassements);
+  }
+
+  /**
+   * Cote totale et mise lues sur une capture : elles comptent comme saisies à la main, rien ne les écrase. Une mise
+   * illisible reste vide (jamais 1 unité par défaut) ; une cote totale illisible suit le produit des cotes (§5.4).
+   * Un dépassement accepté pour le brouillon précédent ne vaut pas pour ce ticket.
+   */
+  reprendreCapture(coteTotale: number | null, mise: number | null): void {
+    this.coteManuelle.set(coteTotale !== null);
+    this.miseManuelle.set(true);
+    this.depassements.set([]);
+    this.form.patchValue({
+      coteFinale: coteTotale === null ? '' : versSaisie(coteTotale),
+      mise: mise === null ? '' : versSaisie(mise),
+      depassementAccepte: false,
+      motifDepassement: '',
+    });
+  }
+
   /** Édition : la saisie reprend le ticket ; cote et mise sont « saisies » (ne suivent plus sélections ni catégorie). */
   preremplir(ticket: Ticket): void {
     this.form.setValue({

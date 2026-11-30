@@ -209,11 +209,11 @@ describe('calculs du formulaire Nouveau ticket', () => {
     it('envoie l’id, la cote prise et le drapeau remplaçant pour une proposition, les champs complets pour une perso', () => {
       const requete = construireCreation(valeurs, [
         choisie({}),
-        choisie({ cle: 'perso-1', propositionId: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, sport: null, competition: null }),
+        choisie({ cle: 'perso-1', propositionId: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, sport: null, competition: null, famille: 'Décisif', remplacant: true }),
       ]);
       expect(requete.selections).toEqual([
         { propositionId: 1, cote: 1.54, remplacant: false },
-        { sport: null, competition: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2 },
+        { sport: null, competition: null, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, famille: 'Décisif', remplacant: true },
       ]);
     });
 
@@ -261,7 +261,7 @@ describe('calculs du formulaire Nouveau ticket', () => {
           { id: 40, match: 'PSG - OM', marche: 'Résultat', choix: 'PSG corrigé', cote: 1.6, remplacant: false },
           { id: 41, match: 'Brest - Lens', marche: 'Résultat', choix: 'Nul', cote: 3.2, remplacant: false },
           { propositionId: 9, cote: 1.54, remplacant: false },
-          { sport: 'Football', competition: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3 },
+          { sport: 'Football', competition: null, match: 'Nice - Metz', marche: 'Buts', choix: 'Plus de 1,5', cote: 1.3, famille: 'Résultat', remplacant: false },
         ],
       });
     });
